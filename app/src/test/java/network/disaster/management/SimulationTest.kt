@@ -239,15 +239,21 @@ class SimulationTest {
 
         val testPayload = byteArrayOf(0xAA.toByte(), 0x55.toByte(), 0xDE.toByte(), 0xAD.toByte())
 
+        // Independent reference generator with CONTINUOUS phase across bit boundaries.
+        // The old test restarted the sine at every bit, matching the buggy transmitter
+        // and passing even though real 4FSK requires phase continuity.
         val bits = mutableListOf<Int>()
+        var phase = 0.0
         for (b in testPayload) {
             for (bitIdx in 7 downTo 0) {
                 val bit = (b.toInt() ushr bitIdx) and 0x01
                 val freq = if (bit == 1) FastFskModem.FREQ_MARK else FastFskModem.FREQ_SPACE
+                val phaseStep = 2.0 * Math.PI * (freq / sampleRate)
                 val samples = ShortArray(samplesPerBit)
                 for (s in 0 until samplesPerBit) {
-                    val angle = 2.0 * Math.PI * s * (freq / sampleRate)
-                    samples[s] = (sin(angle) * Short.MAX_VALUE).toInt().toShort()
+                    samples[s] = (sin(phase) * Short.MAX_VALUE).toInt().toShort()
+                    phase += phaseStep
+                    if (phase >= 2.0 * Math.PI) phase -= 2.0 * Math.PI
                 }
                 bits.add(modem.demodulateSampleWindow(samples, 0, samplesPerBit))
             }

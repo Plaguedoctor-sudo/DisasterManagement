@@ -1,0 +1,145 @@
+package network.disaster.management
+
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+/**
+ * Guards against documentation/code drift: the values advertised in README/PROJECT_STATUS
+ * are checked against the constants in source. Changing a documented constant must break
+ * this test until the documentation is updated too.
+ */
+class DocumentationClaimsTest {
+
+    private val repoRoot: File by lazy {
+        var dir = File(System.getProperty("user.dir") ?: ".").absoluteFile
+        repeat(6) {
+            if (File(dir, "settings.gradle.kts").exists()) return@lazy dir
+            dir = dir.parentFile ?: return@lazy dir
+        }
+        dir
+    }
+
+    private fun source(relativePath: String): String =
+        File(repoRoot, relativePath).readText()
+
+    @Test
+    fun testInvariantSizeMatchesDocumentation() {
+        val envelope = source("app/src/main/java/network/disaster/management/crypto/EnvelopeFormat.kt")
+        assertTrue("EnvelopeFormat must define the 4096-byte tier-S size",
+            envelope.contains("TIER_S_SIZE = 4096"))
+
+        val readme = source("README.md")
+        assertTrue("README must advertise the 4,096-byte invariant",
+            readme.contains("4,096-byte"))
+    }
+
+    @Test
+    fun testPoolLimitsMatchDocumentation() {
+        val shredder = source("app/src/main/java/network/disaster/management/storage/LowWearCryptoShredder.kt")
+        assertTrue(shredder.contains("POOL_A_LIMIT_BYTES = 50L * 1024L * 1024L"))
+        assertTrue(shredder.contains("POOL_B_LIMIT_BYTES = 250L * 1024L * 1024L"))
+        assertTrue(shredder.contains("POOL_C_LIMIT_BYTES = 200L * 1024L * 1024L"))
+
+        val status = source("PROJECT_STATUS.md")
+        assertTrue(status.contains("50 MB") && status.contains("250 MB") && status.contains("200 MB"))
+    }
+
+    @Test
+    fun testTransportConstantsMatchDocumentation() {
+        val wifi = source("app/src/main/java/network/disaster/management/transport/WifiMeshSupervisor.kt")
+        assertTrue(wifi.contains("DISCOVERY_UDP_PORT = 42424"))
+        assertTrue(wifi.contains("SYNC_TCP_PORT = 42425"))
+
+        val modem = source("app/src/main/java/network/disaster/management/transport/acoustic/FastFskModem.kt")
+        assertTrue(modem.contains("FREQ_MARK = 18500.0"))
+        assertTrue(modem.contains("FREQ_SPACE = 19500.0"))
+    }
+
+    @Test
+    fun testManifestAndDocsMatchReality() {
+        val manifest = source("app/src/main/AndroidManifest.xml")
+        assertTrue("Play-restricted USE_EXACT_ALARM must not be declared",
+            !manifest.contains("USE_EXACT_ALARM"))
+
+        val readme = source("README.md")
+        val status = source("PROJECT_STATUS.md")
+        assertTrue("README must carry the honest status correction",
+            readme.contains("Honest implementation status"))
+        assertTrue("PROJECT_STATUS must carry the status correction",
+            status.contains("Status correction"))
+        assertTrue("README must not claim a peeling decoder",
+            !readme.contains("peeling decoder"))
+    }
+
+    @Test
+    fun testNoLegacyHardcodedDatabasePassphrase() {
+        val shredder = source("app/src/main/java/network/disaster/management/storage/LowWearCryptoShredder.kt")
+        assertTrue("Legacy shipped DB passphrase must be removed",
+            !shredder.contains("disaster_secure_vault_key"))
+    }
+
+    @Test
+    fun testMediaChunkFormulaMatchesEnginePayloadSize() {
+        val groupChat = source("app/src/main/java/network/disaster/management/ui/GroupChatActivity.kt")
+        val main = source("app/src/main/java/network/disaster/management/MainActivity.kt")
+        assertTrue("Chunk count must use the engine payload size, not 4000",
+            !groupChat.contains("+ 3999") && !main.contains("+ 3999"))
+    }
+
+    @Test
+    fun testPanicPurgeConfigurationIsConsistent() {
+        val manifest = source("app/src/main/AndroidManifest.xml")
+        val receiver = source("app/src/main/java/network/disaster/management/routing/EmergencyShutdownReceiver.kt")
+        val action = "network.disaster.management.action.PANIC_PURGE"
+        assertTrue("Manifest and receiver must agree on the panic action",
+            manifest.contains(action) && receiver.contains(action))
+        assertTrue("Obsolete MAINTENANCE_PURGE action must be removed",
+            !manifest.contains("MAINTENANCE_PURGE"))
+
+        val shredder = source("app/src/main/java/network/disaster/management/storage/LowWearCryptoShredder.kt")
+        assertTrue("Panic purge must wipe plaintext media",
+            shredder.contains("mesh_media") && shredder.contains("received_media") &&
+                shredder.contains("voice_memos") && shredder.contains("disaster_user_identity"))
+    }
+
+    @Test
+    fun testNoShippedGroupKeysRemainInProduction() {
+        val offenders = File(repoRoot, "app/src/main/java").walkTopDown()
+            .onFail { _, _ -> Unit }
+            .filter { it.isFile && it.extension == "kt" }
+            .filter {
+                try {
+                    val text = it.readText()
+                    text.contains("ByteArray(32) { 0x01 }") ||
+                        text.contains("ByteArray(32) { 0x02 }") ||
+                        text.contains("ByteArray(32) { 0x03 }")
+                } catch (_: Exception) {
+                    false
+                }
+            }
+            .map { it.relativeTo(repoRoot).path }
+            .toList()
+        assertTrue("Shipped group key literals found in: $offenders", offenders.isEmpty())
+    }
+
+    @Test
+    fun testNoHardcodedReleasePasswordsRemain() {
+        val suspicious = repoRoot.walkTopDown()
+            .onFail { _, _ -> Unit }
+            .filter { it.isFile && !it.path.contains("${File.separator}.git${File.separator}") }
+            .filter { !it.name.contains("DocumentationClaimsTest") } // the assertion itself contains the secret string
+            .filter { it.extension in setOf("kt", "kts", "yml", "yaml", "properties", "xml") }
+            .filter {
+                try {
+                    it.readText().contains("DisasterManagement2026!")
+                } catch (_: Exception) {
+                    false
+                }
+            }
+            .map { it.relativeTo(repoRoot).path }
+            .toList()
+
+        assertTrue("Hardcoded release password found in: $suspicious", suspicious.isEmpty())
+    }
+}

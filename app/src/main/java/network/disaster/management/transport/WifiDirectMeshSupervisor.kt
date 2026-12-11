@@ -55,12 +55,13 @@ class WifiDirectMeshSupervisor(
     private var p2pChannel: WifiP2pManager.Channel? = null
     private var receiver: BroadcastReceiver? = null
 
-    private val job = SupervisorJob()
-    private val scope = CoroutineScope(Dispatchers.IO + job)
+    // Recreated in startMesh() after stopMesh() cancels the job.
+    private var job = SupervisorJob()
+    private var scope = CoroutineScope(Dispatchers.IO + job)
 
-    private var isRunning = false
-    private var isP2pEnabled = false
-    private var isConnectingOrConnected = false
+    @Volatile private var isRunning = false
+    @Volatile private var isP2pEnabled = false
+    @Volatile private var isConnectingOrConnected = false
 
     private val activeSockets = ConcurrentHashMap<String, Socket>()
     private val discoveredPeers = ConcurrentHashMap<String, WifiP2pDevice>()
@@ -89,12 +90,17 @@ class WifiDirectMeshSupervisor(
     @SuppressLint("MissingPermission")
     fun startMesh() {
         if (isRunning || p2pManager == null) return
+        if (job.isCancelled) {
+            job = SupervisorJob()
+            scope = CoroutineScope(Dispatchers.IO + job)
+        }
         isRunning = true
         shared = this
 
         try {
             p2pChannel = p2pManager.initialize(context, context.mainLooper) {
                 Log.w(TAG, "Wi-Fi P2P Channel disconnected; reinitializing...")
+                isRunning = false // startMesh() returns early while isRunning is true
                 startMesh()
             }
 
@@ -342,7 +348,7 @@ class WifiDirectMeshSupervisor(
     }
 
     private suspend fun handleConnectedSocket(socket: Socket, remoteIp: String) = withContext(Dispatchers.IO) {
-        activeSockets[remoteIp] = socket
+        activeSockets.put(remoteIp, socket)?.close() // never leak a replaced socket
         updatePeerStatus()
 
         try {

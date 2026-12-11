@@ -9,7 +9,11 @@ class FountainQrCodec {
         const val SOURCE_BLOCKS = 32
         const val TOTAL_SIZE = CHUNK_SIZE * SOURCE_BLOCKS // 4096 bytes
 
+        /** Degree must be within 1..SOURCE_BLOCKS or the sampling loop never terminates. */
+        fun isValidDegree(degree: Int): Boolean = degree in 1..SOURCE_BLOCKS
+
         fun getDropletBlocks(seed: Int, degree: Int): Set<Int> {
+            require(isValidDegree(degree)) { "Invalid fountain degree: $degree" }
             val prng = Random(seed.toLong())
             sampleSoliton(prng) // Advance state identical to generator
             val set = mutableSetOf<Int>()
@@ -62,6 +66,7 @@ class FountainQrCodec {
         val b = ByteBuffer.wrap(raw)
         val seed = b.int
         val degree = b.get().toInt() and 0xFF
+        if (!isValidDegree(degree)) return null // crafted QR must not hang the decoder
         val payload = ByteArray(CHUNK_SIZE)
         b.get(payload)
         return Droplet(seed, degree, payload)
@@ -82,6 +87,7 @@ class FountainQrCodec {
             get() = rank
 
         fun addDroplet(droplet: Droplet): Boolean {
+            if (!isValidDegree(droplet.degree)) return false
             if (isComplete) return true
 
             val blocks = getDropletBlocks(droplet.seed, droplet.degree)

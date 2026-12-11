@@ -390,32 +390,57 @@ class GroupChatActivity : AppCompatActivity() {
                 if (!fileId.isNullOrEmpty()) put("fileId", fileId)
             }.toString()
             val inputBytes = json.toByteArray(Charsets.UTF_8)
-            val groupKey = currentGroup?.secretKey ?: ByteArray(32) { 0x01 }
+            val groupKey = currentGroup?.secretKey ?: run {
+                android.util.Log.e("GroupChatActivity", "Group key unavailable; refusing to send")
+                return
+            }
             val nonce = ByteArray(12).also { secureRandom.nextBytes(it) }
-            val aad = "DISASTER-MESH-V1".toByteArray(Charsets.UTF_8)
-            val (ciphertext, macTag) = hybridEngine.encryptPayloadTier1(groupKey, nonce, aad, inputBytes)
-
             val bundleId = ByteArray(32).also { secureRandom.nextBytes(it) }
+            // RESERVED wire fields, not real cryptographic material (see Phase 4 notes).
             val x25519PubBytes = ByteArray(32).also { secureRandom.nextBytes(it) }
+            val kemCiphertext = ByteArray(1088)
 
             val batteryMgr = network.disaster.management.system.OemBatteryManager(this@GroupChatActivity)
             val diff = batteryMgr.getOptimalPoWDifficulty(isEmergency)
+            val hopLimit = if (isEmergency) 15.toByte() else 7.toByte()
+            val ttlExpiry = now + (if (isEmergency) 72 * 3600 * 1000L else 24 * 3600 * 1000L)
+            val flags = if (isEmergency) {
+                (EnvelopeFormat.FLAG_ENCRYPTED.toInt() or EnvelopeFormat.FLAG_EMERGENCY.toInt()).toByte()
+            } else {
+                EnvelopeFormat.FLAG_ENCRYPTED
+            }
+
+            // Encrypt under an AAD that binds all envelope metadata (Phase 2).
+            val aad = EnvelopeFormat.buildTier1Aad(
+                hopLimit = hopLimit,
+                creationEpoch = now,
+                ttlExpiry = ttlExpiry,
+                powDifficulty = diff,
+                bundleId = bundleId,
+                rollingRecipientTag = localRecipientTag,
+                ephemeralX25519Pub = x25519PubBytes,
+                mlKemCiphertext = kemCiphertext,
+                nonce = nonce,
+                bucketLength = 2864,
+                flags = flags
+            )
+            val (ciphertext, macTag) = hybridEngine.encryptPayloadTier1(groupKey, nonce, aad, inputBytes)
 
             val envelope = EnvelopeFormat.Tier1Envelope(
-                hopLimit = if (isEmergency) 15.toByte() else 7.toByte(),
+                hopLimit = hopLimit,
                 creationEpoch = now,
-                ttlExpiry = now + (if (isEmergency) 72 * 3600 * 1000L else 24 * 3600 * 1000L),
+                ttlExpiry = ttlExpiry,
                 powDifficulty = diff,
                 powNonce = 0,
                 bundleId = bundleId,
                 rollingRecipientTag = localRecipientTag,
                 ephemeralX25519Pub = x25519PubBytes,
-                mlKemCiphertext = ByteArray(1088),
+                mlKemCiphertext = kemCiphertext,
                 nonce = nonce,
                 bucketLength = ciphertext.size,
                 encryptedBody = ciphertext,
                 macTag = macTag,
-                flags = if (isEmergency) (EnvelopeFormat.FLAG_ENCRYPTED.toInt() or EnvelopeFormat.FLAG_EMERGENCY.toInt()).toByte() else EnvelopeFormat.FLAG_ENCRYPTED
+                flags = flags
             )
             val rawSerialized = EnvelopeFormat.serializeTier1(envelope)
             val solvedNonce = EnvelopeFormat.solvePoW(rawSerialized, envelope.powDifficulty)
@@ -504,17 +529,18 @@ class GroupChatActivity : AppCompatActivity() {
         android.util.Log.i("OpenAttachment", "openAttachment tapped in GroupChat: id=${msg.id}, name=${msg.fileName}, path=${msg.localFilePath}")
         val candidates = listOfNotNull(
             msg.localFilePath?.let { File(it) },
-            msg.fileName?.let { File(File(cacheDir, "voice_memos"), it) },
-            msg.fileName?.let { File(File(filesDir, "mesh_media"), it) },
-            msg.fileName?.let { File(File(filesDir, "received_media"), it) }
+            network.disaster.management.storage.SafePaths.resolveInside(File(cacheDir, "voice_memos"), msg.fileName),
+            network.disaster.management.storage.SafePaths.resolveInside(File(filesDir, "mesh_media"), msg.fileName),
+            network.disaster.management.storage.SafePaths.resolveInside(File(filesDir, "received_media"), msg.fileName)
         )
         var file = candidates.firstOrNull { it.exists() && it.length() > 0 }
         if (file == null && !msg.fileName.isNullOrEmpty()) {
-            val safeName = msg.fileName
+            val safeName = network.disaster.management.storage.SafePaths.basename(msg.fileName) ?: return
             val fileId = msg.fileId ?: UUID.nameUUIDFromBytes(safeName.toByteArray(Charsets.UTF_8)).toString().replace("-", "").take(16)
             val chunkCount = shredder.getReceivedChunkCount(fileId)
             val totalNeeded = if (msg.fileSize > 0) {
-                ((msg.fileSize + 3999) / 4000).toInt().coerceAtLeast(1)
+                ((msg.fileSize + network.disaster.management.storage.MediaChunkingEngine.MAX_CHUNK_PAYLOAD - 1) /
+                    network.disaster.management.storage.MediaChunkingEngine.MAX_CHUNK_PAYLOAD).toInt().coerceAtLeast(1)
             } else {
                 chunkCount
             }

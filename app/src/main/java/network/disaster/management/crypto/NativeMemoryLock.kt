@@ -18,6 +18,7 @@ class NativeMemoryLock {
     }
 
     private val fallbackStore = ConcurrentHashMap<Long, ByteArray>()
+    private val fallbackSizes = ConcurrentHashMap<Long, Int>()
     private val counter = AtomicLong(10000L)
 
     fun allocateLockedMemory(size: Int): Long {
@@ -29,6 +30,7 @@ class NativeMemoryLock {
         }
         val id = counter.incrementAndGet()
         fallbackStore[id] = ByteArray(size)
+        fallbackSizes[id] = size
         return id
     }
 
@@ -41,7 +43,9 @@ class NativeMemoryLock {
             } catch (_: UnsatisfiedLinkError) {}
         }
         val buf = fallbackStore.remove(address)
-        buf?.fill(0)
+            ?: throw IllegalStateException("Unknown locked-memory address: $address")
+        fallbackSizes.remove(address)
+        buf.fill(0)
     }
 
     fun writeLockedBytes(address: Long, data: ByteArray, length: Int) {
@@ -52,7 +56,8 @@ class NativeMemoryLock {
                 return
             } catch (_: UnsatisfiedLinkError) {}
         }
-        val buf = fallbackStore[address] ?: return
+        val buf = fallbackStore[address]
+            ?: throw IllegalStateException("Unknown locked-memory address: $address")
         val toCopy = minOf(length, data.size, buf.size)
         System.arraycopy(data, 0, buf, 0, toCopy)
     }
@@ -65,7 +70,8 @@ class NativeMemoryLock {
             } catch (_: UnsatisfiedLinkError) {}
         }
         val buf = fallbackStore[address]
-        return if (buf != null) buf.copyOf(minOf(length, buf.size)) else ByteArray(length)
+            ?: throw IllegalStateException("Unknown locked-memory address: $address")
+        return buf.copyOf(minOf(length, buf.size))
     }
 
     private external fun nativeAllocateLockedMemory(size: Int): Long

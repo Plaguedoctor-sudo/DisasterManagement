@@ -18,6 +18,67 @@ object EnvelopeFormat {
 
     const val TIER_S_SIZE = 4096
 
+    /** Version-separated AAD domain so metadata cannot be spliced between protocol versions. */
+    const val TIER1_AAD_DOMAIN = "DISASTER-MESH-TIER1-V1"
+
+    /**
+     * Canonical AAD covering every Tier-1 metadata field. Both sender and receiver must
+     * build this from the same values; the old code authenticated only a constant string,
+     * allowing attackers to alter sender/time/TTL/recipient tag without detection.
+     */
+    fun buildTier1Aad(
+        hopLimit: Byte,
+        creationEpoch: Long,
+        ttlExpiry: Long,
+        powDifficulty: Int,
+        bundleId: ByteArray,
+        rollingRecipientTag: ByteArray,
+        ephemeralX25519Pub: ByteArray,
+        mlKemCiphertext: ByteArray,
+        nonce: ByteArray,
+        bucketLength: Int,
+        flags: Byte
+    ): ByteArray {
+        require(bundleId.size == 32) { "bundleId must be 32 bytes" }
+        require(rollingRecipientTag.size == 16) { "recipient tag must be 16 bytes" }
+        require(ephemeralX25519Pub.size == 32) { "X25519 field must be 32 bytes" }
+        require(mlKemCiphertext.size == 1088) { "KEM field must be 1088 bytes" }
+        require(nonce.size == 12) { "nonce must be 12 bytes" }
+
+        val domain = TIER1_AAD_DOMAIN.toByteArray(Charsets.UTF_8)
+        val canonicalFlags = (flags.toInt() or FLAG_ENCRYPTED.toInt()).toByte()
+        val buffer = ByteBuffer.allocate(
+            domain.size + 1 + 8 + 8 + 4 + 32 + 16 + 32 + 1088 + 12 + 4 + 1
+        ).order(ByteOrder.BIG_ENDIAN)
+        buffer.put(domain)
+        buffer.put(hopLimit)
+        buffer.putLong(creationEpoch)
+        buffer.putLong(ttlExpiry)
+        buffer.putInt(powDifficulty)
+        buffer.put(bundleId)
+        buffer.put(rollingRecipientTag)
+        buffer.put(ephemeralX25519Pub)
+        buffer.put(mlKemCiphertext)
+        buffer.put(nonce)
+        buffer.putInt(bucketLength)
+        buffer.put(canonicalFlags)
+        return buffer.array()
+    }
+
+    fun buildTier1Aad(env: Tier1Envelope): ByteArray = buildTier1Aad(
+        hopLimit = env.hopLimit,
+        creationEpoch = env.creationEpoch,
+        ttlExpiry = env.ttlExpiry,
+        powDifficulty = env.powDifficulty,
+        bundleId = env.bundleId,
+        rollingRecipientTag = env.rollingRecipientTag,
+        ephemeralX25519Pub = env.ephemeralX25519Pub,
+        mlKemCiphertext = env.mlKemCiphertext,
+        nonce = env.nonce,
+        bucketLength = env.bucketLength,
+        flags = env.flags
+    )
+
     data class Tier1Envelope(
         val hopLimit: Byte,
         val creationEpoch: Long,
@@ -154,7 +215,8 @@ object EnvelopeFormat {
         for (nonce in 0..Int.MAX_VALUE) {
             buf.putInt(0x01C, nonce)
             md.reset()
-            md.update(clone, 0, 32)
+            // Hash the whole envelope so the proof binds the payload, not just the header.
+            md.update(clone, 0, clone.size)
             val digest = md.digest()
             var leadingZeros = 0
             for (b in digest) {

@@ -5,6 +5,9 @@
             <certificates src="system" />
         </trust-anchors>
     </base-config>
+    <!-- Explicitly accepted risk: the local HTTP APK propagation server on port 8080
+         is reachable only on loopback and the two hotspot gateway subnets below, for
+         offline sideloading. Any device on those networks can observe/modify that traffic. -->
     <domain-config cleartextTrafficPermitted="true">
         <domain includeSubdomains="true">127.0.0.1</domain>
         <domain includeSubdomains="true">localhost</domain>

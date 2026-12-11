@@ -64,7 +64,7 @@ class SettingsActivity : AppCompatActivity() {
             AlertDialog.Builder(this)
                 .setTitle("🛡️ ${audit.policyTitle}")
                 .setMessage(
-                    "STATUS: VERIFIED 100% AIR-GAPPED\n\n" +
+                    "STATUS: ${if (audit.isAirGapped) "AIR-GAP VERIFIED" else "AIR-GAP NOT VERIFIED"}\n\n" +
                     "• Network Security:\n${audit.networkPolicySummary}\n\n" +
                     "• Storage Vault:\n${audit.storagePolicySummary}\n\n" +
                     "• Intelligence Engine:\n${audit.intelligenceSummary}\n\n" +

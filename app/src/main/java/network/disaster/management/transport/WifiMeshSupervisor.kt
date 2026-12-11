@@ -39,14 +39,16 @@ class WifiMeshSupervisor(
 
     private val myNodeId: String = UUID.randomUUID().toString().take(8)
 
-    private val job = SupervisorJob()
-    private val scope = CoroutineScope(Dispatchers.IO + job)
+    // Recreated on startMesh() after stopMesh() cancels the old job; otherwise the
+    // supervisor can never be restarted (off/on toggling silently killed the mesh).
+    private var job = SupervisorJob()
+    private var scope = CoroutineScope(Dispatchers.IO + job)
 
     private var multicastLock: WifiManager.MulticastLock? = null
     private var udpDiscoverySocket: DatagramSocket? = null
     private var tcpServerSocket: ServerSocket? = null
 
-    private var isRunning = false
+    @Volatile private var isRunning = false
 
     // Key: Remote IP address string -> Socket
     private val activeConnections = ConcurrentHashMap<String, Socket>()
@@ -63,6 +65,10 @@ class WifiMeshSupervisor(
 
     fun startMesh() {
         if (isRunning) return
+        if (job.isCancelled) {
+            job = SupervisorJob()
+            scope = CoroutineScope(Dispatchers.IO + job)
+        }
         isRunning = true
         shared = this
 
@@ -82,6 +88,8 @@ class WifiMeshSupervisor(
 
         try { udpDiscoverySocket?.close() } catch (_: Exception) {}
         try { tcpServerSocket?.close() } catch (_: Exception) {}
+        udpDiscoverySocket = null
+        tcpServerSocket = null
 
         for ((_, socket) in activeConnections) {
             try { socket.close() } catch (_: Exception) {}

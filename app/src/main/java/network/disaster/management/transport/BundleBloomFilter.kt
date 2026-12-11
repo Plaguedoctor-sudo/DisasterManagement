@@ -51,16 +51,19 @@ class BundleBloomFilter(val filterBytes: ByteArray = ByteArray(FILTER_SIZE_BYTES
     }
 
     private fun computeIndices(bundleId: ByteArray): Triple<Int, Int, Int> {
-        val b0 = if (bundleId.isNotEmpty()) bundleId[0].toInt() and 0xFF else 0
-        val b1 = if (bundleId.size > 1) bundleId[1].toInt() and 0xFF else 0
-        val b2 = if (bundleId.size > 2) bundleId[2].toInt() and 0xFF else 0
-        val b3 = if (bundleId.size > 3) bundleId[3].toInt() and 0xFF else 0
-        val b4 = if (bundleId.size > 4) bundleId[4].toInt() and 0xFF else 0
-        val b5 = if (bundleId.size > 5) bundleId[5].toInt() and 0xFF else 0
-
-        val h1 = ((b0 shl 8) or b1) and 0xFF
-        val h2 = ((b2 shl 8) or b3) and 0xFF
-        val h3 = ((b4 shl 8) or b5) and 0xFF
+        // FNV-1a and djb2 over ALL bytes. The previous implementation masked with
+        // 0xFF, so only bytes 1, 3 and 5 contributed and the filter had a high
+        // false-positive rate that silently hid missing bundles.
+        var fnv = 2166136261L.toInt()
+        var djb = 5381L
+        for (byte in bundleId) {
+            val value = byte.toInt() and 0xFF
+            fnv = (fnv xor value) * 16777619
+            djb = djb * 33 + value
+        }
+        val h1 = fnv and 0xFF
+        val h2 = djb.toInt() and 0xFF
+        val h3 = (h1 + h2) and 0xFF
         return Triple(h1, h2, h3)
     }
 }

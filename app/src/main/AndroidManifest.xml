@@ -26,8 +26,9 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- SCHEDULE_EXACT_ALARM is sufficient for setExactAndAllowWhileIdle. The separate
+         Play-policy-restricted exact-alarm permission for alarm/calendar apps is not declared. -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
-    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
 
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
@@ -96,7 +97,7 @@
             android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.ACTION_SHUTDOWN" />
-                <action android:name="network.disaster.management.action.MAINTENANCE_PURGE" />
+                <action android:name="network.disaster.management.action.PANIC_PURGE" />
             </intent-filter>
         </receiver>
     </application>

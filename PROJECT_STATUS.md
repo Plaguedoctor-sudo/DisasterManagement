@@ -1,5 +1,15 @@
 # DisasterManagement: Project Status & Implementation Roadmap
 
+> [!WARNING]
+> **Status correction (2026-12-10).** The original checklists and the "Hardware Verified / PASSED"
+> table below were written by the previous developer and describe design intent and hardware
+> observations that **could not be reproduced** in this checkout. A full code audit found that
+> the ML-KEM/X25519 handshake, START/SALT "AI", air-gap attestation, mlock key pinning, DNS
+> tunneling, domain fronting and two-person purge gate were stubs or dead code at that time.
+> Fixes and test evidence are tracked in `IMPROVEMENT_PLAN.md`; the verified current state is
+> summarized at the top of `README.md`. Treat every `[x]` below as "claimed", not "verified".
+
+
 > **Current Status:** Phase 2 Production Prototype Active  
 > **Last Updated:** October 2026  
 > **Target Platform:** Android 10+ (API 29+), compiled against Android 14 (API 34)  
@@ -98,7 +108,7 @@
 - [ ] **Civil Defense Radio / APRS Audio Bridge:** Provide optional AFSK 1200 baud modem profile in `FastFskModem` for interoperability with standard VHF/UHF amateur radio transceivers.
 
 ### Priority 4: Distribution & Packaging
-- [x] **Signed Release Build Pipeline:** Configured reproducible release signing with Android Keystore V1, V2, and V3 signatures.
+- [ ] **Signed Release Build Pipeline:** Release signing now requires external secrets and a keystore (no passwords in source); V1/V2/V3 are configured when secrets are present. **No signed APK is shipped in this repository**, and R8/minification remains disabled — do not describe the release as hardened or reproducible.
 - [ ] **Emergency Sideloading via Optical QR:** Create a high-density LT Fountain installer script to beam minimal APK bootstrap blobs across air-gapped camera feeds.
 
 ### Priority 5: Strictly Local On-Device AI & Air-Gap Enforcer
@@ -131,7 +141,7 @@ A dedicated production keystore has been provisioned to make the application ins
 * **Keystore Location:** `keystore/release.jks`
 * **Key Alias:** `disastermesh`
 * **Signing Protocols:** V1 (JAR), V2 (Full APK signature), and V3 (Key rotation support) enabled.
-* **Universal Production APK:** [`DisasterManagement-v1.0.0-signed.apk`](file:///home/nitin/disaster%20managment/DisasterManagement-v1.0.0-signed.apk) (27 MB)
+* **Universal Production APK:** **not present in this repository.** The previous local `file://` link and checksum refer to a file on another machine and cannot be verified. Release builds require secrets + a keystore (see `app/build.gradle.kts`).
   * Can be transferred to any Android smartphone/tablet via USB, Bluetooth, SD Card, or messaging.
   * Tapping the `.apk` file installs the civil defense app directly with custom tactical shield launcher icons.
 

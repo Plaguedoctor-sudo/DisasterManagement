@@ -7,16 +7,41 @@ DisasterManagement is an Android emergency communication and civil protection pl
 
 ---
 
+## ⚠️ Honest implementation status (verified 2026-12-10)
+
+The feature list below describes the **design intent**. Several items were, until recently,
+documented as complete while being stubs or dead code. The current, verified state is:
+
+- **Real and working in code:** SQLCipher vault, tri-pool quotas, Wi‑Fi/BLE/Wi‑Fi Direct mesh,
+  acoustic FSK, optical LT fountain codec, ChaCha20-Poly1305 AEAD (with a **per-install group key**),
+  HMAC-authenticated emergency beacons, HMAC/versioned AAD over envelope metadata.
+- **Not implemented as advertised:** ML-KEM-768/X25519 hybrid handshake (wire fields are reserved
+  padding, not key material); "AI" START/SALT advisor (now a deterministic START rule engine; SALT is not
+  implemented); the advertised peeling-style decoder (the codec uses GF(2) Gaussian elimination); `mlock()` key pinning
+  (JNI is now bounds-safe but the app does not actually pin session keys).
+- **Removed as dead/unsafe code:** DNS tunneling and domain fronting (no call sites, truncated payloads,
+  hardcoded endpoints). A standalone Base32 codec remains.
+- **Unverified here:** every "hardware verified / PASSED" result in `PROJECT_STATUS.md` was reported by a
+  previous developer on a OnePlus Pad; **none was reproduced in CI or in this environment**. No APK is
+  shipped in the repository, and release signing requires secrets.
+- **Limitations still open:** dormant security modules (SSRF validator, MLS/RBAC, anti-botnet limiter,
+  Citadel read-only flag, ratchet) are not wired into the production path; the main Panic button is
+  intentionally one-tap and is **not** gated by two-person integrity.
+
+See `IMPROVEMENT_PLAN.md` for the full 10-phase audit, fixes and test evidence.
+
+---
+
 ## What it can do
 
 - **Uniform packet wire invariant**:
   - Enforces a strict 4,096-byte packet invariant across all physical transports (text, GNSS beacons, triage alerts, voice slices, and optical droplets).
   - Eliminates packet-size side channels and traffic pattern analysis.
 
-- **Hybrid post-quantum cryptography**:
+- **Hybrid post-quantum cryptography** *(design goal — not implemented in shipped traffic; see status above)*:
   - Implements ML-KEM-768 (FIPS 203 Kyber-768) quantum-resistant key encapsulation paired with classical X25519 Elliptic Curve Diffie-Hellman.
   - HKDF-SHA256 key derivation with ChaCha20-Poly1305 and AES-256-GCM authenticated encryption.
-  - Native C11 `mlock()` memory pinning locks cryptographic keys and plaintext payloads in RAM, preventing paging to swap or flash storage wear.
+  - Native C11 `mlock()` memory pinning: bounds-safe JNI implementation exists, but the application does not currently pin session keys with it.
 
 - **Anti-starvation tri-pool storage**:
   - Partitioned local storage prevents non-critical media from crowding out emergency signals:
@@ -29,10 +54,10 @@ DisasterManagement is an Android emergency communication and civil protection pl
   - Wi-Fi Hotspot and LAN mesh: Off-grid peer-to-peer synchronization over local Wi-Fi hotspots via UDP discovery beacons (Port 42424) and persistent TCP sockets (Port 42425) with 256-bit Bloom filter epidemic sync.
   - BLE mesh: Duty-cycled background scanning with L2CAP Connection-Oriented Channels and Bloom filter digest comparison.
   - Near-ultrasound acoustic modem: 4FSK audio modulation across 18.5 kHz - 19.5 kHz for short-range sound transmission between speakers and microphones.
-  - Optical LT fountain transceiver: Air-gapped visual data stream displaying animated Luby Transform QR droplets at 8 FPS, reconstructed via CameraX peeling decoder.
+  - Optical LT fountain transceiver: Air-gapped visual data stream displaying animated Luby Transform QR droplets at 8 FPS, reconstructed with a GF(2) Gaussian-elimination decoder.
   - Opportunistic WAN egress: Fallback Base32 Port 53 DNS tunneling and domain fronting to escape captive portals when partial uplink exists.
 
-- **Strictly on-device tactical AI advisor**:
+- **Strictly on-device triage advisor** *(deterministic START rules; SALT and model inference are not implemented)*:
   - 100% on-device deterministic intelligence engine (`OnDeviceTacticalAdvisor`) with zero cloud telemetry.
   - Executes START and SALT triage classification algorithms.
   - Automated military SITREP report compilation.

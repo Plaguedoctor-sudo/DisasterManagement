@@ -76,7 +76,7 @@ class OnDeviceTacticalAdvisorTest {
         val sitrep = advisor.generateSitrep(messages, incidents, 2)
         assertNotNull(sitrep)
         assertTrue(sitrep.rawBriefing.contains("ON-DEVICE CIVIL DEFENSE SITREP"))
-        assertTrue(sitrep.rawBriefing.contains("STRICT AIR-GAP"))
+        assertTrue(sitrep.rawBriefing.contains("LOCAL DATA ONLY"))
         assertEquals(1, sitrep.totalDistressSignals)
         assertEquals(1, sitrep.severeCasualties)
         assertTrue(sitrep.rawBriefing.contains("Collapsed Overpass"))

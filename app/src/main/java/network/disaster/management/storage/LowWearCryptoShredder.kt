@@ -26,21 +26,10 @@ class LowWearCryptoShredder(private val appContext: Context) : SQLiteOpenHelper(
         SQLiteDatabase.loadLibs(appContext)
     }
 
+    // The legacy hardcoded passphrase was removed. Opening with a shipped
+    // secret is a vulnerability, not a migration feature.
     private val db: SQLiteDatabase
-        get() {
-            return try {
-                getWritableDatabase(dbPassphrase)
-            } catch (e: Exception) {
-                // Seamless migration from legacy static passphrase if database exists
-                try {
-                    val legacyDb = getWritableDatabase("disaster_secure_vault_key")
-                    legacyDb.changePassword(dbPassphrase)
-                    legacyDb
-                } catch (_: Exception) {
-                    throw e
-                }
-            }
-        }
+        get() = getWritableDatabase(dbPassphrase)
 
     companion object {
         const val POOL_A_LIMIT_BYTES = 50L * 1024L * 1024L   // 50 MB (Emergency)
@@ -128,11 +117,16 @@ class LowWearCryptoShredder(private val appContext: Context) : SQLiteOpenHelper(
     }
 
     private fun seedDefaultGroups(db: SQLiteDatabase) {
+        // Keys are generated per install. Previously every device shipped the same
+        // 0x01/0x02/0x03 keys, so "encrypted" groups were public to anyone with the source.
+        // Interop between installs now requires QR key exchange (GroupQrHelper).
+        fun freshKey(): ByteArray = ByteArray(32).also { secureRandom.nextBytes(it) }
+
         val def1 = ContentValues().apply {
             put("group_id", "GROUP_PUBLIC_BROADCAST")
             put("name", "Public Disaster Broadcast")
             put("description", "Civilian safety alerts, hazard updates, and community bulletins")
-            put("secret_key", ByteArray(32) { 0x01 })
+            put("secret_key", freshKey())
             put("is_broadcast", 1)
             put("created_epoch", System.currentTimeMillis())
         }
@@ -142,7 +136,7 @@ class LowWearCryptoShredder(private val appContext: Context) : SQLiteOpenHelper(
             put("group_id", "GROUP_MEDICAL_LOGISTICS")
             put("name", "Medical & Evacuation Logistics")
             put("description", "Casualty coordination, supply requests, and shelter coordinates")
-            put("secret_key", ByteArray(32) { 0x02 })
+            put("secret_key", freshKey())
             put("is_broadcast", 0)
             put("created_epoch", System.currentTimeMillis())
         }
@@ -152,12 +146,16 @@ class LowWearCryptoShredder(private val appContext: Context) : SQLiteOpenHelper(
             put("group_id", "GROUP_FIRST_RESPONDERS")
             put("name", "Field Operations & Rescue")
             put("description", "Search & rescue pathfinding, obstacle reporting, and tactical relay")
-            put("secret_key", ByteArray(32) { 0x03 })
+            put("secret_key", freshKey())
             put("is_broadcast", 0)
             put("created_epoch", System.currentTimeMillis())
         }
         db.insertWithOnConflict("groups", null, def3, SQLiteDatabase.CONFLICT_IGNORE)
     }
+
+    override fun getGroupSecretKeys(): List<ByteArray> = getAllGroups().map { it.secretKey }
+
+    override fun getGroupIds(): List<String> = getAllGroups().map { it.id }
 
     // --- Groups Management ---
     fun createGroup(group: CivilGroup): Boolean {
@@ -234,7 +232,8 @@ class LowWearCryptoShredder(private val appContext: Context) : SQLiteOpenHelper(
             put("target_peer", msg.targetPeer)
             put("file_id", msg.fileId)
         }
-        val rowId = db.insertWithOnConflict("messages", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
+        // Remote packets must never overwrite an existing local message by guessing its ID.
+        val rowId = db.insertWithOnConflict("messages", null, cv, SQLiteDatabase.CONFLICT_IGNORE)
         return rowId != -1L
     }
 
@@ -668,13 +667,29 @@ class LowWearCryptoShredder(private val appContext: Context) : SQLiteOpenHelper(
         close()
         VaultKeyManager.purgeVaultSecurity(context)
 
-        val targetFiles = listOf(
+        val targetFiles = mutableListOf(
             context.getDatabasePath("disaster_vault.db"),
             File(context.getDatabasePath("disaster_vault.db").path + "-wal"),
             File(context.getDatabasePath("disaster_vault.db").path + "-shm")
         )
+        // Panic purge must not leave plaintext photos, voice memos or callsigns behind.
+        val plaintextDirs = listOf(
+            File(context.filesDir, "mesh_media"),
+            File(context.filesDir, "received_media"),
+            File(context.cacheDir, "voice_memos"),
+            File(context.filesDir, "shared_prefs")
+        )
+        for (dir in plaintextDirs) {
+            if (dir.exists()) {
+                dir.walkTopDown().filter { it.isFile }.forEach { targetFiles.add(it) }
+            }
+        }
+        try {
+            context.getSharedPreferences("disaster_user_identity", android.content.Context.MODE_PRIVATE)
+                .edit().clear().commit()
+        } catch (_: Exception) {}
 
-        for (file in targetFiles) {
+        for (file in targetFiles.distinct()) {
             if (file.exists()) {
                 val fileLen = file.length().coerceAtLeast(65536L)
                 val chunkSize = 65536

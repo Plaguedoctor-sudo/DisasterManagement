@@ -26,6 +26,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import network.disaster.management.crypto.EnvelopeFormat
+import network.disaster.management.crypto.EmergencyBeaconAuth
 import network.disaster.management.crypto.HybridEngine
 import network.disaster.management.crypto.NativeMemoryLock
 import network.disaster.management.model.CivilGroup
@@ -147,8 +148,11 @@ class MainActivity : AppCompatActivity() {
         try {
             network.disaster.management.crypto.FipsCryptographicSelfTest.runPowerOnSelfTest()
         } catch (e: Exception) {
-            android.util.Log.e("MainActivity", "CRITICAL: FIPS 140-3 KAT failure on boot", e)
-            Toast.makeText(this, "SECURITY: Cryptographic Containment Engaged", Toast.LENGTH_LONG).show()
+            android.util.Log.e("MainActivity", "CRITICAL: cryptographic self-test failure on boot", e)
+            Toast.makeText(this, "SECURITY: Cryptographic containment engaged. App cannot start.", Toast.LENGTH_LONG).show()
+            // A failed KAT must be a containment boundary, not a cosmetic Toast.
+            finishAffinity()
+            return
         }
 
         // Native memory pinning (mlock) for session key security
@@ -1401,29 +1405,53 @@ class MainActivity : AppCompatActivity() {
                 }
             }.toString()
             val inputBytes = json.toByteArray(Charsets.UTF_8)
-            val groupKey = ByteArray(32) { 0x01 } // Shared Public Broadcast Group Key
+            val groupKey = shredder.getGroupById("GROUP_PUBLIC_BROADCAST")?.secretKey
+                ?: run {
+                    android.util.Log.e("MainActivity", "Broadcast group key unavailable; refusing to send")
+                    return
+                }
             val nonce = ByteArray(12).also { secureRandom.nextBytes(it) }
-            val aad = "DISASTER-MESH-V1".toByteArray(Charsets.UTF_8)
+            val bundleId = ByteArray(32).also { secureRandom.nextBytes(it) }
+            // RESERVED wire fields. Kept for format compatibility only: these are NOT
+            // key material and no ML-KEM/X25519 handshake is performed on this path.
+            val x25519PubBytes = ByteArray(32).also { secureRandom.nextBytes(it) }
+            val kemCiphertext = ByteArray(1088)
+            val diff = batteryManager.getOptimalPoWDifficulty(isEmergency = false)
+            val hopLimit = 7.toByte()
+            val ttlExpiry = now + (24 * 3600 * 1000L)
+            val flags = EnvelopeFormat.FLAG_ENCRYPTED
+
+            // Encrypt under an AAD that binds all envelope metadata (Phase 2).
+            val aad = EnvelopeFormat.buildTier1Aad(
+                hopLimit = hopLimit,
+                creationEpoch = now,
+                ttlExpiry = ttlExpiry,
+                powDifficulty = diff,
+                bundleId = bundleId,
+                rollingRecipientTag = localRecipientTag,
+                ephemeralX25519Pub = x25519PubBytes,
+                mlKemCiphertext = kemCiphertext,
+                nonce = nonce,
+                bucketLength = 2864, // HybridEngine tier-1 body capacity
+                flags = flags
+            )
             val (ciphertext, macTag) = hybridEngine.encryptPayloadTier1(groupKey, nonce, aad, inputBytes)
 
-            val bundleId = ByteArray(32).also { secureRandom.nextBytes(it) }
-            val x25519PubBytes = ByteArray(32).also { secureRandom.nextBytes(it) }
-
-            val diff = batteryManager.getOptimalPoWDifficulty(isEmergency = false)
             val envelope = EnvelopeFormat.Tier1Envelope(
-                hopLimit = 7.toByte(),
+                hopLimit = hopLimit,
                 creationEpoch = now,
-                ttlExpiry = now + (24 * 3600 * 1000L),
+                ttlExpiry = ttlExpiry,
                 powDifficulty = diff,
                 powNonce = 0,
                 bundleId = bundleId,
                 rollingRecipientTag = localRecipientTag,
                 ephemeralX25519Pub = x25519PubBytes,
-                mlKemCiphertext = ByteArray(1088),
+                mlKemCiphertext = kemCiphertext,
                 nonce = nonce,
                 bucketLength = ciphertext.size,
                 encryptedBody = ciphertext,
-                macTag = macTag
+                macTag = macTag,
+                flags = flags
             )
             val rawSerialized = EnvelopeFormat.serializeTier1(envelope)
             val solvedNonce = EnvelopeFormat.solvePoW(rawSerialized, diff)
@@ -1494,18 +1522,26 @@ class MainActivity : AppCompatActivity() {
             val shortId = ByteArray(8).also { secureRandom.nextBytes(it) }
             val x25519Pub = ByteArray(32).also { secureRandom.nextBytes(it) }
             val nonce = ByteArray(8).also { secureRandom.nextBytes(it) }
-            val polyTag = ByteArray(16).also { secureRandom.nextBytes(it) }
 
-            val env = EnvelopeFormat.EmergencyEnvelope(
+            // Beacon authenticity uses this install's public-broadcast group key.
+            val beaconKey = shredder.getGroupById("GROUP_PUBLIC_BROADCAST")?.secretKey
+                ?: run {
+                    android.util.Log.e("MainActivity", "Broadcast group key unavailable; beacon not signed")
+                    return@launch
+                }
+            val unsignedEnv = EnvelopeFormat.EmergencyEnvelope(
                 hopLimit = 15.toByte(),
                 ttlExpirySeconds = 3600,
                 shortBundleId = shortId,
                 ephemeralX25519Pub = x25519Pub,
                 nonce = nonce,
                 ciphertext = emergencyAlert,
-                poly1305Tag = polyTag
+                poly1305Tag = ByteArray(16)
             )
-            val serialized = EnvelopeFormat.serializeEmergency(env)
+            val authedEnv = unsignedEnv.copy(
+                poly1305Tag = EmergencyBeaconAuth.computeTag(beaconKey, unsignedEnv)
+            )
+            val serialized = EnvelopeFormat.serializeEmergency(authedEnv)
 
             // Store in Pool A (Emergency 50MB quota)
             val verdict = router.processIngressPacket(serialized)
@@ -1980,10 +2016,8 @@ class MainActivity : AppCompatActivity() {
                 .setTitle("Emergency Low-Wear Cryptographic Shred")
                 .setMessage("This will immediately overwrite all 32-byte ephemeral keys, cryptographically shredding all stored bundles across Pool A, B, and C.")
                 .setPositiveButton("PURGE ALL DATA") { _, _ ->
+                    // panicPhysicalPurge terminates the process; nothing after this call runs.
                     shredder.panicPhysicalPurge(this)
-                    loadBroadcastMessages()
-                    loadGroups()
-                    Toast.makeText(this, "Memory & Storage Shredded", Toast.LENGTH_SHORT).show()
                 }
                 .setNegativeButton("Cancel", null)
                 .show()
@@ -2041,18 +2075,23 @@ class MainActivity : AppCompatActivity() {
 
         val badge = findViewById<TextView>(R.id.tvCloudUplinkBadge)
         val status = findViewById<TextView>(R.id.tvCloudSyncStatus)
-        badge?.text = "100% AIR-GAPPED"
-        badge?.setBackgroundColor(0xFF064E3B.toInt())
+        val airGapAudit = network.disaster.management.localai.LocalAirGapManager.auditAirGapStatus(this)
+        badge?.text = if (airGapAudit.isAirGapped) "AIR-GAP VERIFIED" else "AIR-GAP NOT VERIFIED"
+        badge?.setBackgroundColor(if (airGapAudit.isAirGapped) 0xFF064E3B.toInt() else 0xFF7F1D1D.toInt())
         badge?.setTextColor(0xFFA7F3D0.toInt())
-        status?.text = "All distress triage, survival intelligence, and vaults execute 100% locally."
-        status?.setTextColor(0xFF00FF66.toInt())
+        status?.text = if (airGapAudit.isAirGapped) {
+            "No outbound WAN capability detected; triage and vaults execute locally."
+        } else {
+            "WAN capability is present: this installation is not provably air-gapped."
+        }
+        status?.setTextColor(if (airGapAudit.isAirGapped) 0xFF00FF66.toInt() else 0xFFFCA5A5.toInt())
 
         btnAuditAirGap?.setOnClickListener {
-            val audit = network.disaster.management.localai.LocalAirGapManager.auditAirGapStatus(this)
+            val audit = airGapAudit
             AlertDialog.Builder(this)
                 .setTitle("🛡️ ${audit.policyTitle}")
                 .setMessage(
-                    "STATUS: STRICT AIR-GAP CONFIRMED\n\n" +
+                    "STATUS: ${if (audit.isAirGapped) "AIR-GAP VERIFIED" else "AIR-GAP NOT VERIFIED"}\n\n" +
                     "• Network Policy:\n${audit.networkPolicySummary}\n\n" +
                     "• Storage Encryption:\n${audit.storagePolicySummary}\n\n" +
                     "• Tactical Intelligence:\n${audit.intelligenceSummary}\n\n" +
@@ -2169,17 +2208,18 @@ class MainActivity : AppCompatActivity() {
         android.util.Log.i("OpenAttachment", "openAttachment tapped: id=${msg.id}, name=${msg.fileName}, path=${msg.localFilePath}")
         val candidates = listOfNotNull(
             msg.localFilePath?.let { File(it) },
-            msg.fileName?.let { File(File(cacheDir, "voice_memos"), it) },
-            msg.fileName?.let { File(File(filesDir, "mesh_media"), it) },
-            msg.fileName?.let { File(File(filesDir, "received_media"), it) }
+            network.disaster.management.storage.SafePaths.resolveInside(File(cacheDir, "voice_memos"), msg.fileName),
+            network.disaster.management.storage.SafePaths.resolveInside(File(filesDir, "mesh_media"), msg.fileName),
+            network.disaster.management.storage.SafePaths.resolveInside(File(filesDir, "received_media"), msg.fileName)
         )
         var file = candidates.firstOrNull { it.exists() && it.length() > 0 }
         if (file == null && !msg.fileName.isNullOrEmpty()) {
-            val safeName = msg.fileName
+            val safeName = network.disaster.management.storage.SafePaths.basename(msg.fileName) ?: return
             val fileId = msg.fileId ?: UUID.nameUUIDFromBytes(safeName.toByteArray(Charsets.UTF_8)).toString().replace("-", "").take(16)
             val chunkCount = shredder.getReceivedChunkCount(fileId)
             val totalNeeded = if (msg.fileSize > 0) {
-                ((msg.fileSize + 3999) / 4000).toInt().coerceAtLeast(1)
+                ((msg.fileSize + network.disaster.management.storage.MediaChunkingEngine.MAX_CHUNK_PAYLOAD - 1) /
+                    network.disaster.management.storage.MediaChunkingEngine.MAX_CHUNK_PAYLOAD).toInt().coerceAtLeast(1)
             } else {
                 chunkCount
             }

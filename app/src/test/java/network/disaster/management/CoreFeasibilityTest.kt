@@ -1,10 +1,10 @@
 package network.disaster.management
 
+import network.disaster.management.crypto.Base32Codec
 import network.disaster.management.crypto.EnvelopeFormat
 import network.disaster.management.crypto.HybridEngine
 import network.disaster.management.routing.QuorumElevationEngine
 import network.disaster.management.routing.TimeConsensusManager
-import network.disaster.management.transport.infrastructure.adversarial.DnsTunnelingExfiltrator
 import network.disaster.management.transport.optical.FountainQrCodec
 import org.bouncycastle.crypto.generators.Ed25519KeyPairGenerator
 import org.bouncycastle.crypto.params.Ed25519KeyGenerationParameters
@@ -169,11 +169,10 @@ class CoreFeasibilityTest {
 
     @Test
     fun testBase32RoundTrip() {
-        val exfiltrator = DnsTunnelingExfiltrator()
         for (len in listOf(0, 1, 4, 7, 10, 16, 32, 64, 128)) {
             val original = ByteArray(len).also { secureRandom.nextBytes(it) }
-            val b32 = exfiltrator.toBase32(original)
-            val restored = exfiltrator.fromBase32(b32)
+            val b32 = Base32Codec.toBase32(original)
+            val restored = Base32Codec.fromBase32(b32)
             assertArrayEquals("Failed for length $len", original, restored)
         }
     }
@@ -216,16 +215,17 @@ class CoreFeasibilityTest {
 
     @Test
     fun testTimeConsensusManager() {
-        val manager = TimeConsensusManager()
-        val now = System.currentTimeMillis()
+        // Fixed clock makes this deterministic even at an hour boundary.
+        val now = 1_700_000_000_000L
+        val manager = TimeConsensusManager(clock = { now })
 
         manager.recordPeerTimestamp(now + 5000L)
         manager.recordPeerTimestamp(now - 3000L)
         manager.recordPeerTimestamp(now + 2000L)
         manager.recordPeerTimestamp(now + 1000L)
 
-        val consensusHour = manager.getConsensusEpochHour()
-        assertEquals(now / 3600000L, consensusHour)
+        // Sorted offsets: [-3000, 1000, 2000, 5000] -> median +2000 ms.
+        assertEquals((now + 2000L) / 3600000L, manager.getConsensusEpochHour())
     }
 
     @Test

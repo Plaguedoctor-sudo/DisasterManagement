@@ -2,7 +2,6 @@
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
     <files-path name="mesh_media" path="mesh_media" />
     <files-path name="received_media" path="received_media" />
-    <files-path name="shared_files" path="." />
-    <cache-path name="app_cache" path="cache" />
-    <cache-path name="shared_apk" path="." />
+    <cache-path name="voice_memos" path="voice_memos" />
+    <!-- No "." root entries: a granted content:// URI must not expose the whole app data dir. -->
 </paths>

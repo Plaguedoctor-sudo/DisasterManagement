@@ -55,12 +55,13 @@ class BleMeshSupervisor(
     private val bluetoothAdapter: BluetoothAdapter? = bluetoothManager?.adapter
     private val transportSupervisor = ResilientTransportSupervisor()
 
-    private val job = SupervisorJob()
-    private val scope = CoroutineScope(Dispatchers.IO + job)
+    // Recreated in startMesh() so OFF/ON actually restarts all listeners.
+    private var job = SupervisorJob()
+    private var scope = CoroutineScope(Dispatchers.IO + job)
 
     private var advertiser: BluetoothLeAdvertiser? = null
     private var scanner: BluetoothLeScanner? = null
-    private var isRunning = false
+    @Volatile private var isRunning = false
     private var btStateReceiver: BroadcastReceiver? = null
 
     var isStealthMode: Boolean = false
@@ -131,6 +132,10 @@ class BleMeshSupervisor(
         }
 
         if (isRunning && advertiser != null && scanner != null) return
+        if (job.isCancelled) {
+            job = SupervisorJob()
+            scope = CoroutineScope(Dispatchers.IO + job)
+        }
         isRunning = true
         shared = this
 
@@ -193,6 +198,10 @@ class BleMeshSupervisor(
         try {
             gattServer?.close()
         } catch (_: Throwable) {}
+        // startGattServer() returns early when non-null; null it so restart works.
+        gattServer = null
+        advertiser = null
+        scanner = null
 
         try {
             rfcommServerSocket?.close()

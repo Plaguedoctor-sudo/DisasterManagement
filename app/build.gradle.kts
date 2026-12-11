@@ -3,9 +3,20 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+// Release signing is optional at build/test time. Secrets are never committed.
+val releaseStoreFile = file("${rootDir}/keystore/release.jks")
+val releaseStorePassword = System.getenv("RELEASE_STORE_PASSWORD")
+val releaseKeyAlias = System.getenv("RELEASE_KEY_ALIAS")
+val releaseKeyPassword = System.getenv("RELEASE_KEY_PASSWORD")
+val hasReleaseSigning = releaseStoreFile.exists() &&
+    !releaseStorePassword.isNullOrBlank() &&
+    !releaseKeyAlias.isNullOrBlank() &&
+    !releaseKeyPassword.isNullOrBlank()
+
 android {
     namespace = "network.disaster.management"
     compileSdk = 34
+    ndkVersion = "26.3.11579264"
 
     defaultConfig {
         applicationId = "network.disaster.management"
@@ -26,20 +37,24 @@ android {
 
     signingConfigs {
         create("release") {
-            storeFile = file("${rootDir}/keystore/release.jks")
-            storePassword = System.getenv("RELEASE_STORE_PASSWORD") ?: "DisasterManagement2026!"
-            keyAlias = System.getenv("RELEASE_KEY_ALIAS") ?: "disastermesh"
-            keyPassword = System.getenv("RELEASE_KEY_PASSWORD") ?: "DisasterManagement2026!"
-            enableV1Signing = true
-            enableV2Signing = true
-            enableV3Signing = true
+            if (hasReleaseSigning) {
+                storeFile = releaseStoreFile
+                storePassword = releaseStorePassword!!
+                keyAlias = releaseKeyAlias!!
+                keyPassword = releaseKeyPassword!!
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
+            }
         }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.getByName("release")
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -64,8 +79,24 @@ android {
     }
 }
 
+tasks.register("verifyReleaseSigning") {
+    doLast {
+        if (!hasReleaseSigning) {
+            throw GradleException(
+                "Release signing is not configured. Provide keystore/release.jks and set " +
+                    "RELEASE_STORE_PASSWORD, RELEASE_KEY_ALIAS and RELEASE_KEY_PASSWORD. " +
+                    "Debug builds and unit tests do not require these."
+            )
+        }
+    }
+}
+tasks.configureEach {
+    if (name == "assembleRelease") dependsOn("verifyReleaseSigning")
+}
+
 dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")
+    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.6.2")
     implementation("androidx.core:core-ktx:1.12.0")
     implementation("androidx.appcompat:appcompat:1.6.1")
     implementation("com.google.android.material:material:1.11.0")

@@ -100,8 +100,7 @@ class OnDeviceTacticalAdvisor {
             }
 
             // GREEN / MINOR: Walking wounded, civilian check-ins, minor scrapes
-            lower.contains("safe") || lower.contains("ok") || lower.contains("fine") ||
-            lower.contains("walking") || lower.contains("uninjured") || lower.contains("check-in") -> {
+            Regex("\\b(safe|ok|fine|walking|uninjured|check-in)\\b").containsMatchIn(lower) -> {
                 TriageAssessment(
                     priorityCode = "GREEN",
                     priorityLabel = "MINIMAL (Survivor Check-in / Safe)",
@@ -142,6 +141,62 @@ class OnDeviceTacticalAdvisor {
     }
 
     /**
+     * Deterministic START (Simple Triage and Rapid Treatment) evaluation.
+     * This is a rule engine over observed signs — not keyword matching on prose.
+     * Callers should pass the values they actually observed; null means unknown.
+     */
+    fun triageStart(
+        ambulatory: Boolean,
+        respirationsPerMinute: Int?,
+        hasRadialPulse: Boolean?,
+        followsCommands: Boolean?,
+        severeHemorrhage: Boolean = false
+    ): TriageAssessment {
+        val breathing = respirationsPerMinute ?: 0
+        val perfusionOk = hasRadialPulse == true
+        val mentalOk = followsCommands == true
+
+        val code = when {
+            !ambulatory && breathing == 0 -> "BLACK"
+            severeHemorrhage || breathing > 30 || !perfusionOk || !mentalOk -> "RED"
+            ambulatory -> "GREEN"
+            else -> "YELLOW"
+        }
+        val label = when (code) {
+            "RED" -> "IMMEDIATE (Life-Threatening)"
+            "YELLOW" -> "DELAYED (Serious, Non-Immediate)"
+            "GREEN" -> "MINIMAL (Walking Wounded)"
+            else -> "EXPECTANT (No Respiration)"
+        }
+        return TriageAssessment(
+            priorityCode = code,
+            priorityLabel = label,
+            urgencyScore = when (code) { "RED" -> 10; "YELLOW" -> 7; "GREEN" -> 2; else -> 1 },
+            summary = "START triage: respiration=$breathing/min, perfusion=${if (perfusionOk) "present" else "absent"}, " +
+                "mentalStatus=${if (mentalOk) "follows commands" else "does not follow commands"}, ambulatory=$ambulatory.",
+            identifiedHazards = when (code) {
+                "RED" -> listOf("Airway/breathing compromise", "Poor perfusion or severe hemorrhage", "Altered mental status")
+                "YELLOW" -> listOf("Serious injury, stable vitals")
+                "GREEN" -> listOf("Walking wounded")
+                else -> listOf("No spontaneous respiration")
+            },
+            immediateActions = when (code) {
+                "RED" -> listOf("Open airway and control hemorrhage immediately", "Request immediate evacuation")
+                "YELLOW" -> listOf("Reassess within 15 minutes", "Splint and monitor")
+                "GREEN" -> listOf("Direct to minor treatment area", "Reassess periodically")
+                else -> listOf("Provide comfort care and reassess if resources permit")
+            },
+            requiresEvacuation = code == "RED" || code == "YELLOW",
+            suggestedSupplies = when (code) {
+                "RED" -> listOf("Tourniquet", "Hemostatic gauze", "Airway adjunct", "Stretcher")
+                "YELLOW" -> listOf("Splint", "Sterile dressing", "Thermal blanket")
+                "GREEN" -> listOf("Water", "Dressing")
+                else -> listOf("Comfort kit")
+            }
+        )
+    }
+
+    /**
      * Compiles an executive military/civil defense Situation Report (SITREP)
      * entirely on-device from local database state.
      */
@@ -169,7 +224,7 @@ class OnDeviceTacticalAdvisor {
 
         val briefing = buildString {
             append("========================================================\n")
-            append("🛡️ ON-DEVICE CIVIL DEFENSE SITREP (STRICT AIR-GAP)\n")
+            append("🛡️ ON-DEVICE CIVIL DEFENSE SITREP (LOCAL DATA ONLY)\n")
             append("Timestamp: $dateStr\n")
             append("Operating Environment: Strictly Local / Zero Cloud Egress\n")
             append("========================================================\n\n")
@@ -240,7 +295,9 @@ class OnDeviceTacticalAdvisor {
    • If source of bleeding is unclear, apply "high and tight" on the limb.
    • Tighten windlass until arterial bleeding stops completely and distal pulse disappears.
    • Lock windlass into clip and record application time (e.g., 'T-14:30') on patient's forehead.
-   • WARNING: NEVER loosen or remove a tourniquet once applied.
+   • WARNING: Do not loosen or remove a tourniquet in the field once bleeding is controlled.
+     Only trained medical personnel should adjust it, and only in a controlled setting;
+     record the application time and hand the patient off as soon as possible.
 3. JUNCTIONAL WOUNDS (Neck, Armpit, Groin):
    • Pack wound cavity tightly with hemostatic or standard gauze directly against the bleeding vessel.
    • Maintain uninterrupted manual pressure for a minimum of 3 full minutes.
@@ -252,7 +309,7 @@ class OnDeviceTacticalAdvisor {
 1. CLARIFICATION (Pre-Filter):
    • Strain cloudy/muddy water through cloth, bandana, clean sand, or coffee filter to remove particulates.
 2. DISINFECTION METHODS (Choose best available):
-   • METHOD A (BOILING — Most Reliable): Bring water to a vigorous rolling boil for 1 full minute (3 minutes at elevations above 2,000m / 6,500ft). Kills 100% of biological pathogens (bacteria, viruses, parasites).
+   • METHOD A (BOILING — Most Reliable): Bring water to a vigorous rolling boil for 1 full minute (3 minutes at elevations above 2,000m / 6,500ft). A rolling boil substantially reduces common waterborne bacteria, viruses and parasites; it does not remove chemical contaminants and is not a guarantee of safety.
    • METHOD B (HOUSEHOLD BLEACH): Use regular unscented household bleach (6% sodium hypochlorite). Add 2 drops per 1 Liter of clear water (4 drops if cloudy). Mix and let stand for 30 minutes. Water should have slight chlorine odor.
    • METHOD C (SOLAR SODIS): Fill clear PET plastic bottles and lay flat in direct sunlight for 6 full hours (or 2 days if overcast).
 3. CRITICAL WARNING: NEVER consume floodwater without boiling; floodwater carries hazardous industrial runoff, fuel, and raw sewage.

@@ -4,7 +4,9 @@ import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.abs
 
-class TimeConsensusManager {
+class TimeConsensusManager(
+    private val clock: () -> Long = { System.currentTimeMillis() }
+) {
     companion object {
         val shared = TimeConsensusManager()
     }
@@ -16,8 +18,9 @@ class TimeConsensusManager {
      * Records an observed peer epoch timestamp (ms) to compute median time offset.
      */
     fun recordPeerTimestamp(peerEpochMs: Long) {
-        val diff = peerEpochMs - System.currentTimeMillis()
-        if (abs(diff) < 48 * 3600 * 1000L) {
+        val diff = peerEpochMs - clock()
+        // abs(Long.MIN_VALUE) overflows and could bypass the skew guard.
+        if (diff != Long.MIN_VALUE && abs(diff) < 48 * 3600 * 1000L) {
             offsets.add(diff)
             if (offsets.size > 15) offsets.poll()
         }
@@ -27,7 +30,7 @@ class TimeConsensusManager {
      * Returns the network consensus time in milliseconds based on median peer clock offset.
      */
     fun getConsensusTimeMs(): Long {
-        val local = System.currentTimeMillis()
+        val local = clock()
         if (offsets.isEmpty()) return local
         val sorted = offsets.toList().sorted()
         val median = sorted[sorted.size / 2]

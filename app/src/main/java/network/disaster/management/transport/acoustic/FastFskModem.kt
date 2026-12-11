@@ -22,14 +22,19 @@ class FastFskModem {
         val buf = ShortArray(totalBits * SAMPLES_PER_BIT)
         var idx = 0
 
+        // Continuous phase across bit boundaries: restarting the sine at every bit
+        // creates spectral splatter and breaks Goertzel demodulation on short reads.
+        var phase = 0.0
         for (b in framedData) {
             for (bitIdx in 7 downTo 0) {
                 val bit = (b.toInt() ushr bitIdx) and 0x01
                 val freq = if (bit == 1) FREQ_MARK else FREQ_SPACE
+                val phaseStep = 2.0 * Math.PI * freq / SAMPLE_RATE
 
                 for (s in 0 until SAMPLES_PER_BIT) {
-                    val angle = 2.0 * Math.PI * s * (freq / SAMPLE_RATE)
-                    buf[idx++] = (sin(angle) * Short.MAX_VALUE).toInt().toShort()
+                    buf[idx++] = (sin(phase) * Short.MAX_VALUE).toInt().toShort()
+                    phase += phaseStep
+                    if (phase >= 2.0 * Math.PI) phase -= 2.0 * Math.PI
                 }
             }
         }
@@ -52,10 +57,8 @@ class FastFskModem {
             .setTransferMode(AudioTrack.MODE_STATIC)
             .build()
 
-        track.write(buf, 0, buf.size)
-        track.play()
-
-        // Release track when done to prevent AudioTrack limit exhaustion
+        // Install the release listener BEFORE playback: otherwise a short burst can
+        // finish before the marker is registered and the AudioTrack is never released.
         track.setNotificationMarkerPosition(buf.size)
         track.setPlaybackPositionUpdateListener(object : AudioTrack.OnPlaybackPositionUpdateListener {
             override fun onMarkerReached(t: AudioTrack?) {
@@ -66,6 +69,13 @@ class FastFskModem {
             }
             override fun onPeriodicNotification(t: AudioTrack?) {}
         })
+        try {
+            track.write(buf, 0, buf.size)
+            track.play()
+        } catch (e: Exception) {
+            try { track.release() } catch (_: Exception) {}
+            throw e
+        }
     }
 
     /**

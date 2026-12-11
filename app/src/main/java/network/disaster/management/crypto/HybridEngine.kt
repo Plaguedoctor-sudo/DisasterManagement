@@ -61,6 +61,7 @@ class HybridEngine {
         hkdf.init(HKDFParameters(ikm, salt, "DTN-PQ-HYBRID-V3".toByteArray(Charsets.UTF_8)))
         val derived = ByteArray(32)
         hkdf.generateBytes(derived, 0, 32)
+        ikm.fill(0) // never leave concatenated key material on the JVM heap
         return derived
     }
 
@@ -97,6 +98,7 @@ class HybridEngine {
 
         val outCiphertext = out.copyOfRange(0, capacity)
         val macTag = out.copyOfRange(capacity, capacity + 16)
+        innerBody.fill(0) // plaintext buffer is no longer needed
 
         return Pair(outCiphertext, macTag)
     }
@@ -127,6 +129,7 @@ class HybridEngine {
 
             val realPlaintext = ByteArray(realLength)
             buf.get(realPlaintext)
+            decryptedBody.fill(0)
             realPlaintext
         } catch (_: Exception) {
             null

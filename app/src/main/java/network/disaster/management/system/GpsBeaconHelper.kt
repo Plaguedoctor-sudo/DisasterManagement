@@ -20,7 +20,7 @@ class GpsBeaconHelper(private val context: Context) {
         fun toBeaconString(): String {
             return String.format(
                 Locale.US,
-                "LOC:%.5f,%.5f|ALT:%.1fm|ACC:%.1fm",
+                "LOC:%.3f,%.3f|ALT:%.1fm|ACC:%.1fm",
                 latitude, longitude, altitude, accuracy
             )
         }
@@ -47,6 +47,9 @@ class GpsBeaconHelper(private val context: Context) {
             else -> null
         } ?: return null
 
+        // Stale last-known fixes are not valid life-safety locations.
+        if (System.currentTimeMillis() - best.time > MAX_FIX_AGE_MS) return null
+
         return GeoCoordinates(
             latitude = best.latitude,
             longitude = best.longitude,
@@ -57,6 +60,8 @@ class GpsBeaconHelper(private val context: Context) {
     }
 
     companion object {
+        /** A last-known fix older than five minutes must not be broadcast as a live position. */
+        const val MAX_FIX_AGE_MS = 5 * 60 * 1000L
         private const val EARTH_RADIUS_METERS = 6371000.0
 
         /**

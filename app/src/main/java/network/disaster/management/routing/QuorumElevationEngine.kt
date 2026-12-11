@@ -31,7 +31,10 @@ class QuorumElevationEngine(
     fun assembleQuorumCertificate(slips: List<WitnessSlip>, fileHash: ByteArray): ByteArray {
         require(slips.size >= REQUIRED_WITNESSES) { "Quorum certificate requires at least $REQUIRED_WITNESSES witnesses" }
         val expiry = slips.minOf { it.expiry }
-        val certLen = 2 + 1 + 1 + 8 + 32 + (slips.size * (32 + 64))
+        // Each slip carries its own expiry: signatures were made over that value.
+        // The old format stored only the minimum expiry and rebuilt every payload
+        // with it, so legitimately assembled certificates never verified.
+        val certLen = 2 + 1 + 1 + 8 + 32 + (slips.size * (32 + 64 + 8))
         val buf = ByteBuffer.allocate(certLen)
         buf.putShort(QUORUM_MAGIC)
         buf.put(0x01.toByte()) // Version
@@ -41,6 +44,7 @@ class QuorumElevationEngine(
         for (slip in slips) {
             buf.put(slip.witnessPub)
             buf.put(slip.sig)
+            buf.putLong(slip.expiry)
         }
         return buf.array()
     }
@@ -55,14 +59,13 @@ class QuorumElevationEngine(
         val expiry = buf.long
         if (count < REQUIRED_WITNESSES || System.currentTimeMillis() > expiry) return false
 
-        val requiredLen = 44 + (count * 96)
+        val requiredLen = 44 + (count * (32 + 64 + 8))
         if (rawCert.size < requiredLen) return false
 
         val hash = ByteArray(32)
         buf.get(hash)
         if (!hash.contentEquals(expectedFileHash)) return false
 
-        val payload = ByteBuffer.allocate(40).put(expectedFileHash).putLong(expiry).array()
         val seen = mutableSetOf<String>()
 
         for (i in 0 until count) {
@@ -70,11 +73,14 @@ class QuorumElevationEngine(
             val sig = ByteArray(64)
             buf.get(pub)
             buf.get(sig)
+            val slipExpiry = buf.long
+            if (slipExpiry < expiry) return false
 
             val hex = pub.joinToString("") { "%02x".format(it) }
             if (seen.contains(hex)) return false
             seen.add(hex)
 
+            val payload = ByteBuffer.allocate(40).put(expectedFileHash).putLong(slipExpiry).array()
             val verifier = Ed25519Signer()
             verifier.init(false, Ed25519PublicKeyParameters(pub, 0))
             verifier.update(payload, 0, payload.size)

@@ -42,8 +42,14 @@ object VaultKeyManager {
                 cipher.init(Cipher.DECRYPT_MODE, masterKey, GCMParameterSpec(128, iv))
                 val raw = cipher.doFinal(encBytes)
                 return raw.joinToString("") { "%02x".format(it) }
-            } catch (_: Exception) {
-                // If hardware key became invalid, re-generate clean key
+            } catch (e: Exception) {
+                // Never silently regenerate: doing so makes an existing SQLCipher DB
+                // permanently undecryptable with no warning or backup.
+                throw IllegalStateException(
+                    "Stored vault passphrase could not be unsealed. The database will not be opened " +
+                        "with a new key; recover the original device/key material first.",
+                    e
+                )
             }
         }
 

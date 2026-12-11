@@ -55,13 +55,17 @@ object NetworkQuarantineManager {
      */
     fun quarantineIp(ip: String, reason: String, durationMs: Long = DEFAULT_QUARANTINE_MS): QuarantineRecord {
         val now = System.currentTimeMillis()
+        // Store under the SAME normalized key that isQuarantined/releaseIp look up.
+        // Previously a ::ffff: or slash-prefixed IP was stored raw and looked up
+        // normalized, allowing an attacker to evade quarantine.
+        val cleanIp = normalizeIp(ip)
         val record = QuarantineRecord(
-            ipAddress = ip,
+            ipAddress = cleanIp,
             reason = reason,
             quarantinedAt = now,
             expiresAt = now + durationMs
         )
-        quarantinedIps[ip] = record
+        quarantinedIps[cleanIp] = record
         try {
             Log.w(TAG, "🚨 SECURITY QUARANTINE ENGAGED: $ip isolated for ${durationMs / 3600000}h. Reason: $reason")
         } catch (_: Throwable) {}
@@ -71,8 +75,11 @@ object NetworkQuarantineManager {
     /**
      * Checks if an IP is currently under active quarantine.
      */
+    private fun normalizeIp(ip: String): String =
+        ip.replace("^/+".toRegex(), "").replace("::ffff:", "").trim()
+
     fun isQuarantined(ip: String): Boolean {
-        val cleanIp = ip.replace("^/+".toRegex(), "").replace("::ffff:", "").trim()
+        val cleanIp = normalizeIp(ip)
         val record = quarantinedIps[cleanIp] ?: return false
         val now = System.currentTimeMillis()
         if (now > record.expiresAt) {
@@ -96,7 +103,7 @@ object NetworkQuarantineManager {
      * Releases an IP from quarantine.
      */
     fun releaseIp(ip: String) {
-        val cleanIp = ip.replace("^/+".toRegex(), "").replace("::ffff:", "").trim()
+        val cleanIp = normalizeIp(ip)
         quarantinedIps.remove(cleanIp)
     }
 

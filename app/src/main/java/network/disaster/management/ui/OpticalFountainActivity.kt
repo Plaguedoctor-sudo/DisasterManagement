@@ -91,14 +91,23 @@ class OpticalFountainActivity : AppCompatActivity() {
         startFountainAnimation()
     }
 
+    private var fountainJob: Job? = null
+
     private fun startFountainAnimation() {
         val ivQr = findViewById<ImageView>(R.id.ivAnimatedQr)
         val tvInfo = findViewById<TextView>(R.id.tvDropletInfo)
 
-        lifecycleScope.launch(Dispatchers.Default) {
+        // The mode listener and onCreate can both request a stream; keep exactly one loop.
+        fountainJob?.cancel()
+        fountainJob = lifecycleScope.launch(Dispatchers.Default) {
             val recentBundleId = shredder.getAllBundleIds(1).firstOrNull()
-            val packet = (if (recentBundleId != null) shredder.retrieveBundle(recentBundleId) else null)
-                ?: ByteArray(4096) { 0x42.toByte() }
+            val packet = if (recentBundleId != null) shredder.retrieveBundle(recentBundleId) else null
+            if (packet == null) {
+                withContext(Dispatchers.Main) {
+                    tvInfo.text = "No bundle available to transmit"
+                }
+                return@launch
+            }
 
             var seed = 1
 
