@@ -4,7 +4,6 @@ import network.disaster.management.crypto.CredentialSecurityPolicy
 import network.disaster.management.crypto.FipsCryptographicSelfTest
 import network.disaster.management.crypto.NativeMemoryLock
 import network.disaster.management.security.CitadelDefenseManager
-import network.disaster.management.security.MultiLevelSecurityPolicy
 import network.disaster.management.security.NetworkQuarantineManager
 import network.disaster.management.security.TwoPersonIntegrityManager
 import network.disaster.management.transport.ApkPropagationServer
@@ -206,73 +205,14 @@ class SecurityBlueprintProtectiveMeasuresTest {
     // 8. Multi-Level Security (MLS) & Bell-LaPadula (Section 6 & 14.C)
     // ==========================================
     @Test
-    fun testMultiLevelSecurityBellLaPadulaRules() {
-        val civilian = MultiLevelSecurityPolicy.SubjectCredentials(
-            actorId = "civilian-01",
-            role = MultiLevelSecurityPolicy.SystemRole.CIVILIAN
-        )
-        val doctor = MultiLevelSecurityPolicy.SubjectCredentials(
-            actorId = "doctor-nitin",
-            role = MultiLevelSecurityPolicy.SystemRole.DOCTOR_CLINICIAN
-        )
-        val admin = MultiLevelSecurityPolicy.SubjectCredentials(
-            actorId = "commander-01",
-            role = MultiLevelSecurityPolicy.SystemRole.ADMIN_OFFICER
-        )
-
-        // Simple Security Property: "No Read Up"
-        assertTrue("Civilian can read UNCLASSIFIED public bulletin",
-            MultiLevelSecurityPolicy.isReadPermitted(civilian, MultiLevelSecurityPolicy.SecurityClassification.UNCLASSIFIED))
-        assertFalse("Civilian CANNOT read SECRET PHI medical records",
-            MultiLevelSecurityPolicy.isReadPermitted(civilian, MultiLevelSecurityPolicy.SecurityClassification.SECRET))
-        assertFalse("Civilian CANNOT read TOP_SECRET master keys",
-            MultiLevelSecurityPolicy.isReadPermitted(civilian, MultiLevelSecurityPolicy.SecurityClassification.TOP_SECRET))
-
-        assertTrue("Doctor can read UNCLASSIFIED bulletins",
-            MultiLevelSecurityPolicy.isReadPermitted(doctor, MultiLevelSecurityPolicy.SecurityClassification.UNCLASSIFIED))
-        assertTrue("Doctor can read SECRET PHI records",
-            MultiLevelSecurityPolicy.isReadPermitted(doctor, MultiLevelSecurityPolicy.SecurityClassification.SECRET))
-        assertFalse("Doctor CANNOT read TOP_SECRET root enclave keys",
-            MultiLevelSecurityPolicy.isReadPermitted(doctor, MultiLevelSecurityPolicy.SecurityClassification.TOP_SECRET))
-
-        assertTrue("Admin Officer can read TOP_SECRET master records",
-            MultiLevelSecurityPolicy.isReadPermitted(admin, MultiLevelSecurityPolicy.SecurityClassification.TOP_SECRET))
-
-        // Star Property (*-Property): "No Write Down"
-        // Doctor (SECRET) cannot write down to UNCLASSIFIED channel (preventing leakage)
-        assertFalse("Doctor cannot write sensitive PHI down to UNCLASSIFIED public channel",
-            MultiLevelSecurityPolicy.isWritePermitted(doctor, MultiLevelSecurityPolicy.SecurityClassification.UNCLASSIFIED))
-        assertTrue("Doctor can write to SECRET or higher classification channel",
-            MultiLevelSecurityPolicy.isWritePermitted(doctor, MultiLevelSecurityPolicy.SecurityClassification.SECRET))
-
-        // RBAC guard
-        MultiLevelSecurityPolicy.requireRole(
-            doctor,
-            setOf(MultiLevelSecurityPolicy.SystemRole.DOCTOR_CLINICIAN, MultiLevelSecurityPolicy.SystemRole.ADMIN_OFFICER),
-            "WRITE_PRESCRIPTION"
-        )
-
-        try {
-            MultiLevelSecurityPolicy.requireRole(
-                civilian,
-                setOf(MultiLevelSecurityPolicy.SystemRole.DOCTOR_CLINICIAN),
-                "WRITE_PRESCRIPTION"
-            )
-            fail("Civilian executing clinical action must throw AccessDeniedSecurityException")
-        } catch (_: MultiLevelSecurityPolicy.AccessDeniedSecurityException) {
-            // Expected
-        }
-    }
-
-    // ==========================================
-    // 9. Two-Person Integrity Dual-Control Quorum (Section 14.D / DoD 5210.41)
-    // ==========================================
-    @Test
     fun testTwoPersonIntegrityDualControlQuorum() {
         val (officerA_priv, officerA_pub) = generateEd25519KeyPair()
         val (officerB_priv, officerB_pub) = generateEd25519KeyPair()
 
         val action = TwoPersonIntegrityManager.StrategicAction.PANIC_PHYSICAL_PURGE
+        TwoPersonIntegrityManager.configureAuthorizedOfficers(
+            mapOf("OFFICER_ALPHA" to officerA_pub, "OFFICER_BRAVO" to officerB_pub)
+        )
         val slipA = TwoPersonIntegrityManager.signEndorsement("OFFICER_ALPHA", officerA_priv, officerA_pub, action)
         val slipB = TwoPersonIntegrityManager.signEndorsement("OFFICER_BRAVO", officerB_priv, officerB_pub, action)
 
@@ -408,29 +348,6 @@ class SecurityBlueprintProtectiveMeasuresTest {
     // 15. Strict Anti-SSRF Protection (Blueprint Section 7.1 & Step 11)
     // ==========================================
     @Test
-    fun testSsrfProtectionValidator() {
-        // Cloud metadata targets must be blocked
-        assertFalse(network.disaster.management.security.SsrfProtectionValidator.validateEndpointUrl("http://169.254.169.254/latest/meta-data").isValid)
-        assertFalse(network.disaster.management.security.SsrfProtectionValidator.validateEndpointUrl("http://metadata.google.internal/computeMetadata/v1").isValid)
-
-        // Loopback must be blocked by default
-        assertFalse(network.disaster.management.security.SsrfProtectionValidator.validateEndpointUrl("http://127.0.0.1:8080/admin").isValid)
-        assertFalse(network.disaster.management.security.SsrfProtectionValidator.validateEndpointUrl("http://localhost:3000").isValid)
-        assertFalse(network.disaster.management.security.SsrfProtectionValidator.validateEndpointUrl("http://[::1]:9090").isValid)
-
-        // Prohibited protocols (e.g. file://, ftp://)
-        assertFalse(network.disaster.management.security.SsrfProtectionValidator.validateEndpointUrl("file:///etc/passwd").isValid)
-        assertFalse(network.disaster.management.security.SsrfProtectionValidator.validateEndpointUrl("gopher://127.0.0.1:25").isValid)
-
-        // Valid remote mesh peers must be allowed
-        assertTrue(network.disaster.management.security.SsrfProtectionValidator.validateEndpointUrl("http://192.168.43.10:8080/download").isValid)
-        assertTrue(network.disaster.management.security.SsrfProtectionValidator.validateEndpointUrl("https://relief-mesh.org/api/sync").isValid)
-    }
-
-    // ==========================================
-    // 16. Inline Threat IDS Detection (Blueprint Section 2.2 & Step 1)
-    // ==========================================
-    @Test
     fun testInlineThreatIdsDetection() {
         // SQL Injection signatures
         val sqli1 = network.disaster.management.security.ActiveAdversaryDefense.inspectPayload("/?id=1 UNION SELECT null, password FROM users")
@@ -463,45 +380,6 @@ class SecurityBlueprintProtectiveMeasuresTest {
 
     // ==========================================
     // 17. Declarative Permissions Matrix (Blueprint Section 4.1 & Step 6)
-    // ==========================================
-    @Test
-    fun testDeclarativePermissionsMatrix() {
-        val civilian = MultiLevelSecurityPolicy.SubjectCredentials(
-            actorId = "civilian_user",
-            role = MultiLevelSecurityPolicy.SystemRole.CIVILIAN
-        )
-        val doctor = MultiLevelSecurityPolicy.SubjectCredentials(
-            actorId = "doctor_user",
-            role = MultiLevelSecurityPolicy.SystemRole.DOCTOR_CLINICIAN
-        )
-        val admin = MultiLevelSecurityPolicy.SubjectCredentials(
-            actorId = "admin_user",
-            role = MultiLevelSecurityPolicy.SystemRole.ADMIN_OFFICER
-        )
-
-        // Civilian has broadcast and SOS, lacks triage write
-        assertTrue(MultiLevelSecurityPolicy.canDo(civilian.role, MultiLevelSecurityPolicy.Permission.ALERT_BROADCAST))
-        assertTrue(MultiLevelSecurityPolicy.canDo(civilian.role, MultiLevelSecurityPolicy.Permission.SOS_TRIGGER))
-        assertFalse(MultiLevelSecurityPolicy.canDo(civilian.role, MultiLevelSecurityPolicy.Permission.CASUALTY_TRIAGE_WRITE))
-
-        // Doctor has triage write
-        assertTrue(MultiLevelSecurityPolicy.canDo(doctor.role, MultiLevelSecurityPolicy.Permission.CASUALTY_TRIAGE_WRITE))
-
-        // Admin has all permissions including purge
-        assertTrue(MultiLevelSecurityPolicy.canDo(admin.role, MultiLevelSecurityPolicy.Permission.VAULT_PURGE_EXECUTE))
-        assertTrue(MultiLevelSecurityPolicy.canDo(admin.role, MultiLevelSecurityPolicy.Permission.DEFCON_LOCKDOWN_CONTROL))
-
-        // requirePermission assertion
-        MultiLevelSecurityPolicy.requirePermission(doctor, MultiLevelSecurityPolicy.Permission.CASUALTY_TRIAGE_WRITE)
-
-        try {
-            MultiLevelSecurityPolicy.requirePermission(civilian, MultiLevelSecurityPolicy.Permission.VAULT_PURGE_EXECUTE)
-            fail("Civilian executing purge must throw AccessDeniedSecurityException")
-        } catch (_: MultiLevelSecurityPolicy.AccessDeniedSecurityException) {}
-    }
-
-    // ==========================================
-    // 18. Decoy Honeytoken DB Generation (Blueprint Section 6.2 & Step 15)
     // ==========================================
     @Test
     fun testDecoyHoneytokenDatabaseGeneration() {

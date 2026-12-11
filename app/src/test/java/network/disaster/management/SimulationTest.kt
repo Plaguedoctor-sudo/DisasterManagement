@@ -2,7 +2,6 @@ package network.disaster.management
 
 import network.disaster.management.crypto.EnvelopeFormat
 import network.disaster.management.crypto.NativeMemoryLock
-import network.disaster.management.crypto.OutOfOrderRatchetEngine
 import network.disaster.management.model.CivilGroup
 import network.disaster.management.routing.BundleStorageVault
 import network.disaster.management.routing.TriPoolRouter
@@ -33,50 +32,15 @@ class SimulationTest {
     }
 
     @Test
-    fun testNativeMemoryLockAndOutOfOrderRatchetSimulation() {
+    fun testNativeMemoryLockRoundTrip() {
+        // The out-of-order ratchet was removed: it was a simulation with no production
+        // caller and sequence-key collisions across sessions. Keep only the real JNI/fallback test.
         val lock = NativeMemoryLock()
-        val engineAlice = OutOfOrderRatchetEngine(lock)
-        val engineBob = OutOfOrderRatchetEngine(lock)
-
-        val initialChainKey = ByteArray(32).also { secureRandom.nextBytes(it) }
-
-        val aliceState = OutOfOrderRatchetEngine.RatchetState(initialChainKey.clone(), 0)
-        val bobState = OutOfOrderRatchetEngine.RatchetState(initialChainKey.clone(), 0)
-
-        // Alice generates keys for messages 0, 1, 2, 3, 4
-        val aliceKey0 = engineAlice.deriveMessageKey(aliceState, 0)
-        val aliceKey1 = engineAlice.deriveMessageKey(aliceState, 1)
-        val aliceKey2 = engineAlice.deriveMessageKey(aliceState, 2)
-        val aliceKey3 = engineAlice.deriveMessageKey(aliceState, 3)
-        val aliceKey4 = engineAlice.deriveMessageKey(aliceState, 4)
-
-        // Bob receives out-of-order: 0, then 3 (skipping 1 and 2), then 1, then 4, then 2
-        val bobKey0 = engineBob.getOrDeriveKey(bobState, 0)
-        assertNotNull(bobKey0)
-        assertArrayEquals("Message 0 key must match", aliceKey0, bobKey0)
-
-        // Bob receives message 3: engine will skip 1 and 2 and pin them into locked memory
-        val bobKey3 = engineBob.getOrDeriveKey(bobState, 3)
-        assertNotNull(bobKey3)
-        assertArrayEquals("Message 3 key must match", aliceKey3, bobKey3)
-
-        // Bob receives out-of-order message 1: should consume skipped key
-        val bobKey1 = engineBob.getOrDeriveKey(bobState, 1)
-        assertNotNull(bobKey1)
-        assertArrayEquals("Out-of-order message 1 key must match", aliceKey1, bobKey1)
-
-        // Consuming message 1 again should return null (already shredded / consumed)
-        assertNull("Consumed key must not be re-usable", engineBob.getOrDeriveKey(bobState, 1))
-
-        // Bob receives message 4
-        val bobKey4 = engineBob.getOrDeriveKey(bobState, 4)
-        assertNotNull(bobKey4)
-        assertArrayEquals("Message 4 key must match", aliceKey4, bobKey4)
-
-        // Bob receives out-of-order message 2
-        val bobKey2 = engineBob.getOrDeriveKey(bobState, 2)
-        assertNotNull(bobKey2)
-        assertArrayEquals("Out-of-order message 2 key must match", aliceKey2, bobKey2)
+        val address = lock.allocateLockedMemory(64)
+        val secret = ByteArray(32).also { secureRandom.nextBytes(it) }
+        lock.writeLockedBytes(address, secret, secret.size)
+        assertArrayEquals(secret, lock.readLockedBytes(address, secret.size))
+        lock.wipeAndFree(address, 64)
     }
 
     @Test

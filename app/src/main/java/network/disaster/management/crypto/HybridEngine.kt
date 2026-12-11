@@ -7,11 +7,17 @@ import org.bouncycastle.crypto.generators.HKDFBytesGenerator
 import org.bouncycastle.crypto.generators.X25519KeyPairGenerator
 import org.bouncycastle.crypto.modes.ChaCha20Poly1305
 import org.bouncycastle.crypto.params.*
-import org.bouncycastle.pqc.crypto.crystals.kyber.*
+import org.bouncycastle.pqc.crypto.mlkem.*
 import java.nio.ByteBuffer
 import java.security.SecureRandom
 
 class HybridEngine {
+    companion object {
+        /** ML-KEM-768 ciphertext length per FIPS 203. */
+        const val MLKEM768_CIPHERTEXT_BYTES = 1088
+        const val MLKEM768_SHARED_SECRET_BYTES = 32
+    }
+
     private val secureRandom = SecureRandom()
 
     // --- Classical X25519 ---
@@ -29,21 +35,24 @@ class HybridEngine {
         return secret
     }
 
-    // --- Post-Quantum ML-KEM-768 (Kyber768) ---
-    fun generateKyber768KeyPair(): AsymmetricCipherKeyPair {
-        val gen = KyberKeyPairGenerator()
-        gen.init(KyberKeyGenerationParameters(secureRandom, KyberParameters.kyber768))
+    // --- FIPS 203 ML-KEM-768 (the standardized successor to Round-3 Kyber) ---
+    fun generateMlKem768KeyPair(): AsymmetricCipherKeyPair {
+        val gen = MLKEMKeyPairGenerator()
+        gen.init(MLKEMKeyGenerationParameters(secureRandom, MLKEMParameters.ml_kem_768))
         return gen.generateKeyPair()
     }
 
-    fun encapsulateKyber768(recipientPub: AsymmetricKeyParameter): Pair<ByteArray, ByteArray> {
-        val kemGen = KyberKEMGenerator(secureRandom)
+    fun encapsulateMlKem768(recipientPub: AsymmetricKeyParameter): Pair<ByteArray, ByteArray> {
+        val kemGen = MLKEMGenerator(secureRandom)
         val encResult = kemGen.generateEncapsulated(recipientPub)
+        require(encResult.encapsulation.size == MLKEM768_CIPHERTEXT_BYTES)
+        require(encResult.secret.size == MLKEM768_SHARED_SECRET_BYTES)
         return Pair(encResult.secret, encResult.encapsulation)
     }
 
-    fun decapsulateKyber768(localPriv: AsymmetricKeyParameter, ciphertext: ByteArray): ByteArray {
-        val kemExt = KyberKEMExtractor(localPriv as KyberPrivateKeyParameters)
+    fun decapsulateMlKem768(localPriv: AsymmetricKeyParameter, ciphertext: ByteArray): ByteArray {
+        require(ciphertext.size == MLKEM768_CIPHERTEXT_BYTES) { "Invalid ML-KEM-768 ciphertext length" }
+        val kemExt = MLKEMExtractor(localPriv as MLKEMPrivateKeyParameters)
         return kemExt.extractSecret(ciphertext)
     }
 

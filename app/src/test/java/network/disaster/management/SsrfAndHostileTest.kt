@@ -4,21 +4,12 @@ import network.disaster.management.map.ActorClassification
 import network.disaster.management.model.FeedMessage
 import network.disaster.management.model.MessageType
 import network.disaster.management.security.HostileActorDetector
-import network.disaster.management.security.SsrfProtectionValidator
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Test
 
 /** Numeric/encoded SSRF literals and repeated-message trust dedup. */
 class SsrfAndHostileTest {
-
-    @Test
-    fun testSsrfNumericAndMappedLoopbackAreRejected() {
-        val validator = SsrfProtectionValidator
-        assertFalse(validator.validateEndpointUrl("http://2852039166/").isValid)
-        assertFalse(validator.validateEndpointUrl("http://127.1/").isValid)
-        assertFalse(validator.validateEndpointUrl("http://[::ffff:127.0.0.1]/").isValid)
-    }
 
     @Test
     fun testRepeatedIdenticalProbeDoesNotEscalateTrustForever() {

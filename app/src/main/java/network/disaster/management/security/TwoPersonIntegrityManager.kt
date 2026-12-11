@@ -4,6 +4,7 @@ import org.bouncycastle.crypto.params.Ed25519PrivateKeyParameters
 import org.bouncycastle.crypto.params.Ed25519PublicKeyParameters
 import org.bouncycastle.crypto.signers.Ed25519Signer
 import java.nio.ByteBuffer
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Two-Person Integrity (TPI) Dual-Control Quorum Engine (Blueprint Section 14.D / DoD Directive 5210.41).
@@ -48,6 +49,17 @@ object TwoPersonIntegrityManager {
 
     class TpiQuorumViolationException(message: String) : SecurityException(message)
 
+    /** Authorized officers: callsign -> Ed25519 public key. Empty means no quorum can be formed. */
+    private val authorizedOfficers = ConcurrentHashMap<String, ByteArray>()
+
+    @Synchronized
+    fun configureAuthorizedOfficers(officers: Map<String, ByteArray>) {
+        authorizedOfficers.clear()
+        officers.forEach { (callsign, pub) -> authorizedOfficers[callsign] = pub.copyOf() }
+    }
+
+    fun clearAuthorizedOfficers() = authorizedOfficers.clear()
+
     /**
      * Builds the deterministic canonical payload buffer for signing.
      */
@@ -69,9 +81,17 @@ object TwoPersonIntegrityManager {
         action: StrategicAction,
         expiryEpochMs: Long = System.currentTimeMillis() + 300_000L // 5 min default
     ): OfficerEndorsement {
+        // Bind the endorsement to the actual signing key: previously a caller could
+        // claim any public key while signing with another private key.
+        val privateParams = Ed25519PrivateKeyParameters(privateKey, 0)
+        val derivedPublic = privateParams.generatePublicKey().encoded
+        require(derivedPublic.contentEquals(publicKey)) {
+            "Officer public key does not match the supplied private key"
+        }
+
         val payload = createPayload(action, expiryEpochMs)
         val signer = Ed25519Signer()
-        signer.init(true, Ed25519PrivateKeyParameters(privateKey, 0))
+        signer.init(true, privateParams)
         signer.update(payload, 0, payload.size)
         val sig = signer.generateSignature()
 
@@ -134,7 +154,23 @@ object TwoPersonIntegrityManager {
             throw TpiQuorumViolationException("TPI FAILURE: Endorsement authorization expired")
         }
 
-        // 4. Cryptographic signature verification
+        // 4. Roster/trust-anchor enforcement: two self-generated keypairs are not officers.
+        if (authorizedOfficers.isEmpty()) {
+            throw TpiQuorumViolationException("TPI FAILURE: No authorized officer roster is configured")
+        }
+        for (endorsement in listOf(officerA, officerB)) {
+            val enrolled = authorizedOfficers[endorsement.officerCallsign]
+                ?: throw TpiQuorumViolationException(
+                    "TPI FAILURE: Officer '${endorsement.officerCallsign}' is not on the authorized roster"
+                )
+            if (!enrolled.contentEquals(endorsement.officerPublicKey)) {
+                throw TpiQuorumViolationException(
+                    "TPI FAILURE: Officer '${endorsement.officerCallsign}' key does not match the roster"
+                )
+            }
+        }
+
+        // 5. Cryptographic signature verification
         if (!verifyEndorsementSignature(officerA)) {
             throw TpiQuorumViolationException("TPI FAILURE: Officer A signature verification failed")
         }

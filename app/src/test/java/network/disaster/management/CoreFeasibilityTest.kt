@@ -109,13 +109,13 @@ class CoreFeasibilityTest {
         // Alice (Sender) and Bob (Receiver)
         val aliceX = engine.generateX25519KeyPair()
         val bobX = engine.generateX25519KeyPair()
-        val bobKyber = engine.generateKyber768KeyPair()
+        val bobMlKem = engine.generateMlKem768KeyPair()
 
-        // Key encapsulation
-        val (pqSecretAlice, pqCiphertext) = engine.encapsulateKyber768(bobKyber.public)
+        // Key encapsulation (FIPS 203 ML-KEM-768)
+        val (pqSecretAlice, pqCiphertext) = engine.encapsulateMlKem768(bobMlKem.public)
         val classicalSecretAlice = engine.calculateX25519Agreement(aliceX.private, bobX.public)
 
-        val pqSecretBob = engine.decapsulateKyber768(bobKyber.private, pqCiphertext)
+        val pqSecretBob = engine.decapsulateMlKem768(bobMlKem.private, pqCiphertext)
         val classicalSecretBob = engine.calculateX25519Agreement(bobX.private, aliceX.public)
 
         assertArrayEquals(classicalSecretAlice, classicalSecretBob)
@@ -165,6 +165,21 @@ class CoreFeasibilityTest {
         val reconstructed = decoder.reconstruct()
         assertNotNull(reconstructed)
         assertArrayEquals(test4k, reconstructed)
+    }
+
+    @Test
+    fun testFips203MlKem768RoundTrip() {
+        val engine = HybridEngine()
+        val keyPair = engine.generateMlKem768KeyPair()
+        val (secretA, ciphertext) = engine.encapsulateMlKem768(keyPair.public)
+        assertEquals(1088, ciphertext.size)
+        assertEquals(32, secretA.size)
+        assertArrayEquals(secretA, engine.decapsulateMlKem768(keyPair.private, ciphertext))
+
+        // FIPS 203 implicit rejection: a modified ciphertext must not yield the same secret.
+        val tampered = ciphertext.clone()
+        tampered[0] = (tampered[0].toInt() xor 0x01).toByte()
+        assertFalse(secretA.contentEquals(engine.decapsulateMlKem768(keyPair.private, tampered)))
     }
 
     @Test

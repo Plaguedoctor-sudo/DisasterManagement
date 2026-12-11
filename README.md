@@ -15,8 +15,9 @@ documented as complete while being stubs or dead code. The current, verified sta
 - **Real and working in code:** SQLCipher vault, tri-pool quotas, Wi‑Fi/BLE/Wi‑Fi Direct mesh,
   acoustic FSK, optical LT fountain codec, ChaCha20-Poly1305 AEAD (with a **per-install group key**),
   HMAC-authenticated emergency beacons, HMAC/versioned AAD over envelope metadata.
-- **Not implemented as advertised:** ML-KEM-768/X25519 hybrid handshake (wire fields are reserved
-  padding, not key material); "AI" START/SALT advisor (now a deterministic START rule engine; SALT is not
+- **Not implemented as advertised:** the ML-KEM-768/X25519 *handshake* is not wired into shipped traffic
+  (wire fields remain reserved padding). FIPS 203 ML-KEM-768 primitives themselves are implemented and
+  tested in `HybridEngine` via BouncyCastle 1.81; "AI" START/SALT advisor (now a deterministic START rule engine; SALT is not
   implemented); the advertised peeling-style decoder (the codec uses GF(2) Gaussian elimination); `mlock()` key pinning
   (JNI is now bounds-safe but the app does not actually pin session keys).
 - **Removed as dead/unsafe code:** DNS tunneling and domain fronting (no call sites, truncated payloads,
