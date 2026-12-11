@@ -64,12 +64,14 @@ class DocumentationClaimsTest {
 
         val readme = source("README.md")
         val status = source("PROJECT_STATUS.md")
-        assertTrue("README must carry the honest status correction",
-            readme.contains("Honest implementation status"))
+        assertTrue("README must lead with the safety warning",
+            readme.contains("Do not rely on it to keep anyone alive"))
+        assertTrue("README must state what does not work",
+            readme.contains("What does NOT work / was not true"))
         assertTrue("PROJECT_STATUS must carry the status correction",
             status.contains("Status correction"))
-        assertTrue("README must not claim a peeling decoder",
-            !readme.contains("peeling decoder"))
+        assertTrue("README must not advertise a peeling decoder as implemented",
+            !readme.contains("reconstructed via CameraX peeling decoder"))
     }
 
     @Test

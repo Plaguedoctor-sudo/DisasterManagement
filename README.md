@@ -1,119 +1,135 @@
-# DisasterManagement - Off-Grid Civil Protection and Tactical Mesh Communications Platform
+# DisasterManagement
 
-> [!IMPORTANT]
-> Development status: Under active development.
+**Android off-grid mesh-communications prototype. Not a certified emergency system. Do not rely on it to keep anyone alive.**
 
-DisasterManagement is an Android emergency communication and civil protection platform engineered for smartphones and tablets when cellular networks, power grids, and terrestrial internet backhauls collapse.
-
----
-
-## ⚠️ Honest implementation status (verified 2026-12-10)
-
-The feature list below describes the **design intent**. Several items were, until recently,
-documented as complete while being stubs or dead code. The current, verified state is:
-
-- **Real and working in code:** SQLCipher vault, tri-pool quotas, Wi‑Fi/BLE/Wi‑Fi Direct mesh,
-  acoustic FSK, optical LT fountain codec, ChaCha20-Poly1305 AEAD (with a **per-install group key**),
-  HMAC-authenticated emergency beacons, HMAC/versioned AAD over envelope metadata.
-- **Not implemented as advertised:** the ML-KEM-768/X25519 *handshake* is not wired into shipped traffic
-  (wire fields remain reserved padding). FIPS 203 ML-KEM-768 primitives themselves are implemented and
-  tested in `HybridEngine` via BouncyCastle 1.81; "AI" START/SALT advisor (now a deterministic START rule engine; SALT is not
-  implemented); the advertised peeling-style decoder (the codec uses GF(2) Gaussian elimination); `mlock()` key pinning
-  (JNI is now bounds-safe but the app does not actually pin session keys).
-- **Removed as dead/unsafe code:** DNS tunneling and domain fronting (no call sites, truncated payloads,
-  hardcoded endpoints). A standalone Base32 codec remains.
-- **Unverified here:** every "hardware verified / PASSED" result in `PROJECT_STATUS.md` was reported by a
-  previous developer on a OnePlus Pad; **none was reproduced in CI or in this environment**. No APK is
-  shipped in the repository, and release signing requires secrets.
-- **Limitations still open:** dormant security modules (SSRF validator, MLS/RBAC, anti-botnet limiter,
-  Citadel read-only flag, ratchet) are not wired into the production path; the main Panic button is
-  intentionally one-tap and is **not** gated by two-person integrity.
-
-See `IMPROVEMENT_PLAN.md` for the full 10-phase audit, fixes and test evidence.
+This repository grew out of a project whose documentation claimed a much more capable and
+verified system than the code actually implemented. This README describes what is **true today**,
+after an audit and cleanup. For the evidence, see [`IMPROVEMENT_PLAN.md`](IMPROVEMENT_PLAN.md).
 
 ---
 
-## What it can do
+## Read this first
 
-- **Uniform packet wire invariant**:
-  - Enforces a strict 4,096-byte packet invariant across all physical transports (text, GNSS beacons, triage alerts, voice slices, and optical droplets).
-  - Eliminates packet-size side channels and traffic pattern analysis.
-
-- **Hybrid post-quantum cryptography** *(design goal — not implemented in shipped traffic; see status above)*:
-  - Implements ML-KEM-768 (FIPS 203 Kyber-768) quantum-resistant key encapsulation paired with classical X25519 Elliptic Curve Diffie-Hellman.
-  - HKDF-SHA256 key derivation with ChaCha20-Poly1305 and AES-256-GCM authenticated encryption.
-  - Native C11 `mlock()` memory pinning: bounds-safe JNI implementation exists, but the application does not currently pin session keys with it.
-
-- **Anti-starvation tri-pool storage**:
-  - Partitioned local storage prevents non-critical media from crowding out emergency signals:
-    - Pool A (Life-safety distress): 50 MB hard reservation for SOS beacons and medical alerts.
-    - Pool B (Encrypted tactical feed): 250 MB quota for team check-ins and hazard reports.
-    - Pool C (Bulk voice and media): 200 MB quota for push-to-talk audio memos and maps.
-  - Low-wear subkey shredding zeroes only ephemeral 32-byte keys upon bundle deletion, rendering payloads instantly unrecoverable without flash memory wear.
-
-- **Multi-modal physical transport layer**:
-  - Wi-Fi Hotspot and LAN mesh: Off-grid peer-to-peer synchronization over local Wi-Fi hotspots via UDP discovery beacons (Port 42424) and persistent TCP sockets (Port 42425) with 256-bit Bloom filter epidemic sync.
-  - BLE mesh: Duty-cycled background scanning with L2CAP Connection-Oriented Channels and Bloom filter digest comparison.
-  - Near-ultrasound acoustic modem: 4FSK audio modulation across 18.5 kHz - 19.5 kHz for short-range sound transmission between speakers and microphones.
-  - Optical LT fountain transceiver: Air-gapped visual data stream displaying animated Luby Transform QR droplets at 8 FPS, reconstructed with a GF(2) Gaussian-elimination decoder.
-  - Opportunistic WAN egress: Fallback Base32 Port 53 DNS tunneling and domain fronting to escape captive portals when partial uplink exists.
-
-- **Strictly on-device triage advisor** *(deterministic START rules; SALT and model inference are not implemented)*:
-  - 100% on-device deterministic intelligence engine (`OnDeviceTacticalAdvisor`) with zero cloud telemetry.
-  - Executes START and SALT triage classification algorithms.
-  - Automated military SITREP report compilation.
-  - Offline emergency survival and trauma care manuals (hemorrhage control, burn care, water purification, entrapment signals, fractures).
-
-- **Glove-friendly tactical interface**:
-  - High-contrast, large-button macros: I Am Safe, Trapped / Aid, Need Supplies, Hazard Report, Push-to-Talk, and Panic Purge.
-  - Panic Purge immediately wipes cryptographic database keys, overwrites headers with noise, and terminates application memory.
+- This is a **prototype**, under active development. It is not field-tested, not certified, not
+  audited by a security professional, and not a substitute for first responders, satellite
+  messengers, or licensed radio equipment.
+- The previous `PROJECT_STATUS.md` "hardware verified / PASSED" table is **an unverified claim
+  from a previous developer on a OnePlus Pad**. None of it was reproduced here. Treat it as a
+  historical note, not evidence.
+- **No signed APK is shipped in this repository.** Checksum files in
+  `FINAL_HUMANITARIAN_DELIVERY_PACKAGE_v1.2.0/` reference files that do not exist here.
+- The old documentation advertised DNS tunneling, domain fronting, a post-quantum handshake,
+  "100% air-gapped" operation, an "AI" triage engine and a peeling decoder. Several of those
+  were stubs, dead code, or plain fiction. They are corrected below.
 
 ---
 
-## What it cannot do
+## What actually works in this codebase
 
-- **Does not provide satellite communications without external hardware**: The application utilizes local device radios (Wi-Fi, Bluetooth, speaker/microphone, camera) and does not connect to satellite networks (e.g., Iridium, Starlink) without external companion hardware.
-- **Acoustic ultrasonic communications have limited physical range**: The 18.5 kHz - 19.5 kHz acoustic modem is designed for short-range line-of-sight proximity (1-5 meters) and is attenuated by walls, heavy fabric, or loud ambient noise.
-- **BLE mesh is not designed for continuous video streaming**: Bluetooth Low Energy bandwidth is optimized for text, coordinates, and compressed audio slices; it cannot sustain high-definition real-time video transmission.
-- **Does not replace physical search-and-rescue personnel**: DisasterManagement is a communications and coordination tool; it does not deploy emergency services or substitute for professional first responders.
-- **Opportunistic DNS tunneling requires an active uplink route**: Egress DNS tunneling functions only if an accessible gateway allows recursive DNS queries over UDP port 53.
+Verified by reading the code and by JVM unit tests — **not** by running on a device:
+
+- **Local vault** using SQLCipher with a Hardware-KeyStore-sealed passphrase; tri-pool quotas
+  (50/250/200 MB) with FIFO eviction.
+- **Message encryption** using ChaCha20-Poly1305 with a **per-install group key**. Group keys are
+  generated randomly on install and shared by QR. They are **not** derived from a PQ handshake.
+- **Authenticated emergency beacons**: HMAC-SHA256 tags are computed and verified. Before the fix,
+  the "Poly1305 tag" field was random bytes that nobody checked, so anyone could forge an SOS.
+- **Authenticated message metadata**: a versioned AAD now covers envelope fields. Before the fix,
+  sender/time/TTL/tag could be altered without invalidating the ciphertext.
+- **Mesh transports in code**: Wi-Fi LAN (UDP 42424 / TCP 42425), BLE GATT/L2CAP/RFCOMM, Wi-Fi
+  Direct, acoustic 4FSK, and an optical LT QR fountain. They are real implementations, but their
+  on-device behavior is **unverified** in this environment.
+- **FIPS 203 ML-KEM-768 primitives** exist in `HybridEngine` (BouncyCastle 1.81) with round-trip
+  and tamper-rejection tests. **They are not wired into shipped traffic.**
+- **Deterministic START triage rules** (respiration / perfusion / mental status / ambulatory),
+  with golden-vector tests. No model, no inference, no SALT implementation.
+- **99 JVM unit tests pass**; `assembleDebug` builds, including the native JNI library.
 
 ---
 
-## Glove-friendly tactical macro actions
+## What does NOT work / was not true
 
-| Tactical macro | Destination pool | Wire action |
-| :--- | :--- | :--- |
-| **I Am Safe** | Pool B | Broadcasts civilian status check-in with GPS coordinates |
-| **Trapped / Aid** | Pool A | Broadcasts priority SOS beacon and emits 18.5 kHz ultrasonic chirp |
-| **Need Supplies** | Pool B | Opens rapid selector: Water, Medical, Food, Shelter, Power, Tools |
-| **Hazard Report** | Pool B | Reports immediate hazards: Live Wire, Gas Leak, Fire, Flood, Collapse |
-| **Push-to-Talk** | Pool C | Encodes voice memo into 2,800-byte slices inside 4KB invariant envelopes |
-| **Panic Purge** | Device Hardware | Destroys database keys, overwrites headers with noise, terminates app |
+- **No hybrid post-quantum handshake in traffic.** Envelopes still carry an `ephemeralX25519Pub`
+  field filled with random bytes and an `mlKemCiphertext` field filled with zeros. They are
+  **reserved padding**, not key material. The old claim of "ML-KEM-768 + X25519 + HKDF hybrid
+  encryption" described code that only existed in tests.
+- **No 4,096-byte invariant across all transports.** Tier‑1 envelopes are 4,096 bytes; acoustic
+  bursts and optical QR droplets are not. `copyOf(4096)` truncates oversized frames and pads
+  undersized ones — it does not enforce an invariant.
+- **Not "100% air-gapped."** The manifest declares `INTERNET`, and cleartext HTTP is explicitly
+  permitted to loopback and two hotspot gateway IP ranges for offline APK sideloading. The air-gap
+  audit now reports "NOT VERIFIED" when WAN capability is present.
+- **No DNS tunneling or domain fronting.** Those classes were deleted: they were never called,
+  truncated ~99% of the packet, used hardcoded endpoints, and leaked sockets. There is no WAN
+  egress feature in this app. A standalone Base32 codec remains as a utility.
+- **No "AI" and no SALT triage.** The advisor is a deterministic rule engine plus keyword-based
+  field-manual lookup. It is **informational only**, not medical advice. Some unsafe absolute
+  claims in the old medical text were corrected; it still needs clinical review.
+- **No peeling decoder.** The optical fountain decoder uses GF(2) Gaussian elimination.
+- **No mlock-protected session keys.** The JNI `mlock` code is now bounds-safe, but the app allocates
+  a buffer and never stores keys in it. A JVM heap fallback exists when the native library is absent.
+- **Panic purge is one-tap and ungated.** It wipes the SQLCipher DB, media, voice memos and identity
+  prefs, then kills the process. Two-person-integrity code now requires an authorized roster and
+  binds endorsements to signing keys, but there is no UI flow to use it for the panic button.
+- **"Crypto-shredding" is cosmetic.** The subkey sits in the same database as the ciphertext;
+  overwriting 32 bytes does not provide durable destruction on flash storage.
+- **No shipped signed APK, no reproducible distributed artifact.** Release signing is externalized
+  to secrets; R8 is enabled and a local test build was verified, but nothing is published here.
 
 ---
 
-## Building from source
+## Remaining known gaps
 
-### Prerequisites
-- JDK 17 (`JAVA_HOME`)
-- Android SDK 34 (`ANDROID_HOME`) with CMake and NDK
+- The ML-KEM/X25519 handshake is not wired into traffic. Doing it properly needs a key-distribution
+  design: who holds private keys, how they are provisioned, and how ciphertext travels in envelopes.
+- TPI has no roster-provisioning UI and no endorsement-capture flow.
+- Wi-Fi/BLE/audio/camera/Keystore behavior has no instrumented or device-based tests.
+- R8 keep-rules are verified for a single local build only; dependency upgrades may break them.
+- Medical guidance in the offline manual has not been clinically reviewed.
 
-### Compile and test
+---
+
+## Building and testing
+
+Prerequisites: JDK 17, Android SDK 34, CMake 3.22.1, NDK 26.3.11579264.
+
 ```bash
-# Clone the repository
-git clone https://github.com/Plaguedoctor-sudo/DisasterManagement.git
+git clone git@github.com:Plaguedoctor-sudo/DisasterManagement.git
 cd DisasterManagement
 
-# Run unit tests
-./gradlew testReleaseUnitTest
+./gradlew clean testReleaseUnitTest   # 99 JVM unit tests
+./gradlew assembleDebug               # debug APK, no secrets needed
+```
 
-# Build signed release APK
+Release builds require external signing material:
+
+```bash
+export RELEASE_STORE_FILE=/path/to/release.jks
+export RELEASE_STORE_PASSWORD=...
+export RELEASE_KEY_ALIAS=...
+export RELEASE_KEY_PASSWORD=...
 ./gradlew assembleRelease
 ```
+
+`assembleRelease` fails fast with a clear message if these are absent. Signing uses APK Signature
+Scheme v2/v3; v1 is not emitted for `minSdk = 26`. R8/minification is enabled for release.
+
+CI runs tests and `assembleDebug` on every push/PR via `.github/workflows/android.yml`.
+
+---
+
+## Documentation map
+
+- [`IMPROVEMENT_PLAN.md`](IMPROVEMENT_PLAN.md) — the 10-phase audit, every fix, and the test that
+  proves it. Includes an explicit list of remaining gaps.
+- [`PROJECT_STATUS.md`](PROJECT_STATUS.md) — historical developer status notes; read the correction
+  banner at the top before believing anything in it.
+- [`HOW_TO_USE.md`](HOW_TO_USE.md), [`DISPATCH_COMMUNICATIONS.md`](DISPATCH_COMMUNICATIONS.md),
+  [`FDROID_SUBMISSION.md`](FDROID_SUBMISSION.md) — operator and packaging material; unverified.
 
 ---
 
 ## License
 
-Licensed under the [Apache License 2.0](LICENSE).
+Apache License 2.0. See [`LICENSE`](LICENSE). No warranty, no fitness-for-purpose guarantee, and no
+claim that this software is safe for emergency use.
