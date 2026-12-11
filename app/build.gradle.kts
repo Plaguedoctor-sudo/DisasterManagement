@@ -4,7 +4,8 @@ plugins {
 }
 
 // Release signing is optional at build/test time. Secrets are never committed.
-val releaseStoreFile = file("${rootDir}/keystore/release.jks")
+val releaseStoreFile = System.getenv("RELEASE_STORE_FILE")?.let { file(it) }
+    ?: file("${rootDir}/keystore/release.jks")
 val releaseStorePassword = System.getenv("RELEASE_STORE_PASSWORD")
 val releaseKeyAlias = System.getenv("RELEASE_KEY_ALIAS")
 val releaseKeyPassword = System.getenv("RELEASE_KEY_PASSWORD")
@@ -51,7 +52,7 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
             if (hasReleaseSigning) {
                 signingConfig = signingConfigs.getByName("release")
             }

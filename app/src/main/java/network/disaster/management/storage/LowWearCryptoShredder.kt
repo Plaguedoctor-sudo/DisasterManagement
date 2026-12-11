@@ -157,8 +157,16 @@ class LowWearCryptoShredder(private val appContext: Context) : SQLiteOpenHelper(
 
     override fun getGroupIds(): List<String> = getAllGroups().map { it.id }
 
+    /** DEFCON 1 read-only enclave: the flag is now actually enforced on vault writes. */
+    private fun requireWritable() {
+        if (network.disaster.management.security.CitadelDefenseManager.citadelState.value.isReadOnlyEnclave) {
+            throw IllegalStateException("DEFCON 1 read-only enclave: vault writes are blocked")
+        }
+    }
+
     // --- Groups Management ---
     fun createGroup(group: CivilGroup): Boolean {
+        requireWritable()
         val cv = ContentValues().apply {
             put("group_id", group.id)
             put("name", group.name)
@@ -207,6 +215,7 @@ class LowWearCryptoShredder(private val appContext: Context) : SQLiteOpenHelper(
     }
 
     fun leaveGroup(groupId: String): Boolean {
+        requireWritable()
         val deleted = db.delete("groups", "group_id = ?", arrayOf(groupId)) > 0
         db.delete("messages", "group_id = ?", arrayOf(groupId))
         return deleted
@@ -214,6 +223,7 @@ class LowWearCryptoShredder(private val appContext: Context) : SQLiteOpenHelper(
 
     // --- Messages & Feed Management ---
     fun insertMessage(msg: FeedMessage): Boolean {
+        requireWritable()
         val cv = ContentValues().apply {
             put("msg_id", msg.id)
             put("group_id", msg.groupId)
@@ -276,6 +286,7 @@ class LowWearCryptoShredder(private val appContext: Context) : SQLiteOpenHelper(
 
     // --- Civilian Contacts & Trustworthiness Management ---
     fun saveContact(contact: CivilianContact): Boolean {
+        requireWritable()
         val cv = ContentValues().apply {
             put("peer_id", contact.peerId)
             put("display_name", contact.displayName)
@@ -388,6 +399,7 @@ class LowWearCryptoShredder(private val appContext: Context) : SQLiteOpenHelper(
 
     // --- Chunked File Storage & Reassembly ---
     fun saveFileChunk(fileId: String, chunkIndex: Int, totalChunks: Int, data: ByteArray): Boolean {
+        requireWritable()
         val cv = ContentValues().apply {
             put("file_id", fileId)
             put("chunk_index", chunkIndex)

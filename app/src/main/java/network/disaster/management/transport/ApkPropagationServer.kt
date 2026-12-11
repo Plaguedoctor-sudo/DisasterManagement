@@ -54,6 +54,7 @@ class ApkPropagationServer(private val context: Context) {
     @Volatile var activePort: Int = SERVER_PORT
         private set
     private val rateLimiter = MeshRateLimiter(peerLimitPerSec = 15, channelLimitPerSec = 50)
+    private val antiBotnetLimiter = CredentialSecurityPolicy.AntiBotnetRateLimiter()
     private val clientSlots = Semaphore(16)
 
     fun start(port: Int = SERVER_PORT) {
@@ -135,6 +136,12 @@ class ApkPropagationServer(private val context: Context) {
                 return
             }
 
+            // 3b. Persistent anti-botnet lockout for repeated offenders.
+            if (antiBotnetLimiter.isLocked(verifiedRemoteIp, "APK_SIDELOAD")) {
+                sendHttpError(output, 429, "Too Many Requests: Client temporarily locked out")
+                return
+            }
+
             // 4. Automated Network Quarantine Check (Blueprint Section 9.2)
             if (NetworkQuarantineManager.isQuarantined(verifiedRemoteIp)) {
                 sendHttpError(output, 403, "Forbidden: Host Quarantined under Anti-Reconnaissance Policy")
@@ -147,6 +154,7 @@ class ApkPropagationServer(private val context: Context) {
                     verifiedRemoteIp,
                     "Reconnaissance probe detected hitting honeypot path: $rawPath"
                 )
+                antiBotnetLimiter.recordFailedAttempt(verifiedRemoteIp)
                 sendHttpError(output, 403, "Access Denied: Security Containment Engaged")
                 return
             }
@@ -158,6 +166,7 @@ class ApkPropagationServer(private val context: Context) {
                     verifiedRemoteIp,
                     "Heuristic signature blocked (${threatCheck.threatCategory}): ${threatCheck.details}"
                 )
+                antiBotnetLimiter.recordFailedAttempt(verifiedRemoteIp)
                 network.disaster.management.security.ActiveAdversaryDefense.handleAttackerTarpit(output, maxChunks = 4, delayMs = 250L)
                 return
             }

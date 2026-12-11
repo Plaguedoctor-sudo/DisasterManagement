@@ -73,6 +73,21 @@ class DocumentationClaimsTest {
     }
 
     @Test
+    fun testReleaseBuildUsesR8AndEnforcesCitadelReadOnly() {
+        val gradle = source("app/build.gradle.kts")
+        assertTrue("Release minification must be enabled", gradle.contains("isMinifyEnabled = true"))
+        assertTrue("Minification must not be disabled", !gradle.contains("isMinifyEnabled = false"))
+
+        val shredder = source("app/src/main/java/network/disaster/management/storage/LowWearCryptoShredder.kt")
+        assertTrue("DEFCON 1 read-only flag must be enforced on vault writes",
+            shredder.contains("requireWritable()") && shredder.contains("isReadOnlyEnclave"))
+
+        val server = source("app/src/main/java/network/disaster/management/transport/ApkPropagationServer.kt")
+        assertTrue("Anti-botnet limiter must be wired into the HTTP server",
+            server.contains("antiBotnetLimiter") && server.contains("recordFailedAttempt"))
+    }
+
+    @Test
     fun testNoLegacyHardcodedDatabasePassphrase() {
         val shredder = source("app/src/main/java/network/disaster/management/storage/LowWearCryptoShredder.kt")
         assertTrue("Legacy shipped DB passphrase must be removed",

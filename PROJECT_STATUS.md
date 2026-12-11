@@ -108,7 +108,7 @@
 - [ ] **Civil Defense Radio / APRS Audio Bridge:** Provide optional AFSK 1200 baud modem profile in `FastFskModem` for interoperability with standard VHF/UHF amateur radio transceivers.
 
 ### Priority 4: Distribution & Packaging
-- [ ] **Signed Release Build Pipeline:** Release signing now requires external secrets and a keystore (no passwords in source); V1/V2/V3 are configured when secrets are present. **No signed APK is shipped in this repository**, and R8/minification remains disabled — do not describe the release as hardened or reproducible.
+- [ ] **Signed Release Build Pipeline:** Release signing requires external secrets and a keystore (`RELEASE_STORE_FILE`, `RELEASE_STORE_PASSWORD`, `RELEASE_KEY_ALIAS`, `RELEASE_KEY_PASSWORD`); no credentials are in source. V2/V3 signatures are verified by `apksigner` on a locally built APK (V1 is not emitted for minSdk 26). R8 is enabled for release builds and was verified by checking that `TriPoolRouter`/`SafePaths` class names are absent from the DEX while manifest components and keep-rule packages remain. **No signed APK is shipped in this repository**, so it is not yet a reproducible distributed artifact.
 - [ ] **Emergency Sideloading via Optical QR:** Create a high-density LT Fountain installer script to beam minimal APK bootstrap blobs across air-gapped camera feeds.
 
 ### Priority 5: Strictly Local On-Device AI & Air-Gap Enforcer

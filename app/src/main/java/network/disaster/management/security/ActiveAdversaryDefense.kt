@@ -20,7 +20,7 @@ object ActiveAdversaryDefense {
 
     // Inline Threat IDS Regex Patterns (Blueprint Section 2.2)
     private val SQLI_PATTERN = Pattern.compile(
-        "(\\b(UNION(\\s+ALL)?\\s+SELECT|SELECT\\s+.+\\s+FROM|INSERT\\s+INTO.+VALUES|DELETE\\s+FROM|DROP\\s+(TABLE|DATABASE)|WAITFOR\\s+DELAY|SLEEP\\s*\\(|OR\\s+['\"]?1['\"]?\\s*=\\s*['\"]?1|--|/\\*)\\b)",
+        "(\\b(UNION(\\s+ALL)?\\s+SELECT|SELECT\\s+.+\\s+FROM|INSERT\\s+INTO.+VALUES|DELETE\\s+FROM|DROP\\s+(TABLE|DATABASE)|WAITFOR\\s+DELAY|SLEEP\\s*\\(|OR\\s+['\"]?1['\"]?\\s*=\\s*['\"]?1)\\b|--|/\\*)",
         Pattern.CASE_INSENSITIVE
     )
 
@@ -35,7 +35,7 @@ object ActiveAdversaryDefense {
     )
 
     private val RCE_PATTERN = Pattern.compile(
-        "(\\||;|`|\\$\\()\\s*(cat|ls|whoami|id|curl|wget|nc|sh|bash|powershell|cmd|rm\\s+-rf)",
+        "(\\||;|&&|`|\\$\\(|\\n)\\s*(cat|ls|whoami|id|curl|wget|nc|sh|bash|powershell|cmd|rm\\s+-rf)|\\$\\([^)]+\\)",
         Pattern.CASE_INSENSITIVE
     )
 
