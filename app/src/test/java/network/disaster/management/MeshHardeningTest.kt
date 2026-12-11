@@ -75,6 +75,11 @@ class MeshHardeningTest {
             val text = src("app/src/main/java/network/disaster/management/transport/$file.kt")
             assertTrue("$file must recreate its job on restart", text.contains("if (job.isCancelled)"))
         }
+        val wifi = src("app/src/main/java/network/disaster/management/transport/WifiMeshSupervisor.kt")
+        val p2p = src("app/src/main/java/network/disaster/management/transport/WifiDirectMeshSupervisor.kt")
+        assertTrue("Wi-Fi supervisor must check NEARBY_WIFI_DEVICES", wifi.contains("NEARBY_WIFI_DEVICES"))
+        assertTrue("P2P supervisor must check NEARBY_WIFI_DEVICES", p2p.contains("NEARBY_WIFI_DEVICES"))
+
         val manifest = src("app/src/main/AndroidManifest.xml")
         assertTrue(manifest.contains("android:usesPermissionFlags=\"neverForLocation\""))
     }

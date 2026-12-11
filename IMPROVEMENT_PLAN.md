@@ -399,8 +399,8 @@ The following items from the original plan were **not** completed and must not b
   padding; confidentiality rests on per-install group keys exchanged by QR.
 - **Phase 5.2:** the one-tap Panic button is deliberately not gated by two-person integrity; the TPI
   code path exists but has no production caller and no authorized roster/trust anchor.
-- **Phase 6 (residual):** in-supervisor permission checks are now present in the BLE supervisor and a
-  few targeted guards; Wi‑Fi/Wi‑Fi Direct supervisors still rely mostly on the Settings gate.
+- **Phase 6 (residual):** BLE, Wi‑Fi and Wi‑Fi Direct supervisors all check runtime permissions; the
+  acoustic/optical paths still rely on the Settings UI gate plus targeted guards.
 - **Phase 9.3:** MLS/RBAC and the out-of-order ratchet remain unwired/dead code. The SSRF validator is
   hardened but has no production call site (no outbound HTTP endpoint remains after the DNS/domain-fronting
   removal); hostile-actor detection is now wired into ingress.

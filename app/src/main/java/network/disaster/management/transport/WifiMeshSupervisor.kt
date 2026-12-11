@@ -1,7 +1,9 @@
 package network.disaster.management.transport
 
 import android.content.Context
+import android.content.pm.PackageManager
 import android.net.wifi.WifiManager
+import android.os.Build
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -65,6 +67,13 @@ class WifiMeshSupervisor(
 
     fun startMesh() {
         if (isRunning) return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            androidx.core.content.ContextCompat.checkSelfPermission(
+                context, android.Manifest.permission.NEARBY_WIFI_DEVICES
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            return // Wi-Fi scanning/connecting requires NEARBY_WIFI_DEVICES on API 33+
+        }
         if (job.isCancelled) {
             job = SupervisorJob()
             scope = CoroutineScope(Dispatchers.IO + job)

@@ -5,6 +5,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.net.NetworkInfo
 import android.net.wifi.WpsInfo
 import android.net.wifi.p2p.*
@@ -90,6 +91,13 @@ class WifiDirectMeshSupervisor(
     @SuppressLint("MissingPermission")
     fun startMesh() {
         if (isRunning || p2pManager == null) return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            androidx.core.content.ContextCompat.checkSelfPermission(
+                context, android.Manifest.permission.NEARBY_WIFI_DEVICES
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            return // Wi-Fi Direct discovery requires NEARBY_WIFI_DEVICES on API 33+
+        }
         if (job.isCancelled) {
             job = SupervisorJob()
             scope = CoroutineScope(Dispatchers.IO + job)
