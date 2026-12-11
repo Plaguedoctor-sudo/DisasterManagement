@@ -187,6 +187,13 @@ class TriPoolRouter(
                             targetPeer = if (json.has("targetPeer") && !json.isNull("targetPeer")) json.getString("targetPeer") else null,
                             fileId = if (json.has("fileId") && !json.isNull("fileId")) json.getString("fileId") else null
                         )
+                        // Hostile-actor heuristics now run on real ingress. A peer classified
+                        // HOSTILE_INFILTRATOR cannot inject into the local feed.
+                        val trust = network.disaster.management.security.HostileActorDetector.shared
+                            .analyzeMessage(msg, emptyList())
+                        if (trust.classification == network.disaster.management.map.ActorClassification.HOSTILE_INFILTRATOR) {
+                            return
+                        }
                         emit(msg)
 
                         // Process friend request lifecycle states automatically (DB-backed only)

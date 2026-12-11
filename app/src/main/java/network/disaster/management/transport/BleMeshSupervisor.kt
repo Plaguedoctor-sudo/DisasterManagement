@@ -7,6 +7,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.ParcelUuid
 import android.util.Log
@@ -131,6 +132,21 @@ class BleMeshSupervisor(
     @SuppressLint("MissingPermission")
     fun startMesh() {
         if (bluetoothAdapter == null) return
+        // Permissions are enforced here, not only by the Settings UI. @SuppressLint
+        // elsewhere suppresses lint warnings, not runtime denials.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val required = listOf(
+                android.Manifest.permission.BLUETOOTH_ADVERTISE,
+                android.Manifest.permission.BLUETOOTH_SCAN,
+                android.Manifest.permission.BLUETOOTH_CONNECT
+            )
+            if (required.any {
+                androidx.core.content.ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
+            }) {
+                Log.w(TAG, "BLE permissions not granted; mesh not started")
+                return
+            }
+        }
         registerBluetoothStateReceiver()
 
         if (!bluetoothAdapter.isEnabled) {

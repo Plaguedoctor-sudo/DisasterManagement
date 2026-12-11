@@ -55,6 +55,21 @@ class MeshHardeningTest {
     }
 
     @Test
+    fun testHostileDetectorIsWiredIntoIngress() {
+        val router = src("app/src/main/java/network/disaster/management/routing/TriPoolRouter.kt")
+        assertTrue("HostileActorDetector must be consulted on real ingress",
+            router.contains("HostileActorDetector.shared") && router.contains("HOSTILE_INFILTRATOR"))
+    }
+
+    @Test
+    fun testBlePermissionsAreCheckedInsideSupervisor() {
+        val ble = src("app/src/main/java/network/disaster/management/transport/BleMeshSupervisor.kt")
+        assertTrue("BLE supervisor must check runtime permissions itself",
+            ble.contains("BLUETOOTH_ADVERTISE") && ble.contains("BLUETOOTH_SCAN") &&
+                ble.contains("BLUETOOTH_CONNECT") && ble.contains("PERMISSION_GRANTED"))
+    }
+
+    @Test
     fun testMeshRestartAndPermissionFlags() {
         for (file in listOf("WifiMeshSupervisor", "BleMeshSupervisor", "WifiDirectMeshSupervisor")) {
             val text = src("app/src/main/java/network/disaster/management/transport/$file.kt")
