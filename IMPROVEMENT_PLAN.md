@@ -389,7 +389,7 @@ Legend: ✅ verified by an actual build/test run in this environment · 🟡 cod
 | 7 — Physical transports & wire format | ✅ | QR degree validated (no infinite loop); acoustic FSK phase-continuous with listener installed before playback and the tautological test replaced; optical double-start removed and `0x42` placeholder no longer transmitted; attachment filenames sanitized via `SafePaths`; `file_paths.xml` narrowed; DNS/domain-fronting code deleted with Base32 utility kept. Added `TransportSafetyTest`. 81 tests, 0 failures. |
 | 8 — Storage, keys & data integrity | ✅ | Removed the hardcoded legacy DB passphrase; vault key unseal failure now throws instead of silently rekeying; media chunk count uses the engine's 2800-byte payload size; GPS rejects stale fixes and emits ~3-decimal precision. Added `GpsPrecisionTest` and static checks. 84 tests, 0 failures. |
 | 9 — Local AI, air-gap & dormant modules | 🟡 | Deterministic START rule engine added and golden-vector tested; keyword GREEN false positive fixed; unsafe medical claims corrected; air-gap audit now checks WAN capability and UI shows "NOT VERIFIED" when appropriate; SSRF validator now handles integer/IPv6-mapped literals; hostile-actor trust dedup fixed. Anti-botnet limiter is now wired into the APK server, Citadel read-only flag is enforced on vault writes, and IDS regexes catch SQL comment markers and shell chaining. HostileActorDetector is now consulted on real ingress and BLE runtime permissions are checked inside the supervisor. MLS/RBAC, the ratchet and the SSRF validator were removed as dead code. Added `LocalAdvisorTest`, `SsrfAndHostileTest`, `IdsPatternTest`, `TpiRosterTest`. 99 tests, 0 failures. |
-| 10 — Documentation, packaging & final verification | ✅ | README and PROJECT_STATUS now carry a prominent status correction; ML-KEM/X25519, "AI/SALT", peeling decoder, mlock pinning, signed-APK and hardware-verification claims are marked unimplemented/unverified; `USE_EXACT_ALARM` removed; cleartext LAN exception explicitly accepted with a documented risk. R8 is now enabled for release; a locally signed APK was built and verified (`apksigner` v2/v3, DEX class names obfuscated while manifest components and keep-rule packages remain). Added doc/manifest static tests. Latest run: `./gradlew testReleaseUnitTest assembleDebug` → **99 tests, 0 failures, build successful**. |
+| 10 — Documentation, packaging & final verification | ✅ | README and PROJECT_STATUS now carry a prominent status correction; ML-KEM/X25519, "AI/SALT", peeling decoder, mlock pinning, signed-APK and hardware-verification claims are marked unimplemented/unverified; `USE_EXACT_ALARM` removed; cleartext LAN exception explicitly accepted with a documented risk. R8 is now enabled for release; a locally signed APK was built and verified (`apksigner` v2/v3, DEX class names obfuscated while manifest components and keep-rule packages remain). Added doc/manifest static tests. Latest run: `./gradlew testReleaseUnitTest assembleDebug` → **100 tests, 0 failures, build successful**; on-device smoke test results in §8. |
 
 ### Remaining known gaps (honest)
 
@@ -416,7 +416,27 @@ is still unverified here; no device was available.
 
 ---
 
-## 8. Review coverage / closing note
+## 8. Device smoke test (2026-12-11)
+
+A real device was connected: **SM-M145F, Android 15 (SDK 35)**. The debug APK was built and
+installed (`adb install -r`), launched, and exercised through the UI. Results:
+
+- **Passed:** all six tabs render; first-run callsign flow; `I AM SAFE`, `TRAPPED / AID`, supplies and
+  hazard dialogs; message composition into the feed; roll-call button; hotspot peer scan; air-gap
+  audit dialog; triage/SITREP chips; siren/strobe toggles (turned back OFF after testing).
+- **No crash/ANR/FATAL/SQLite/SecurityException** appeared in logcat for the app process during the run.
+- **Two bugs were found on device and fixed:** `LOC:UNKNOWN` was labelled "MANDATORY DISTRESS
+  LOCATION", and the AI tab still claimed a neural engine, mlock-pinned keys and a strict air gap.
+  Both were corrected, rebuilt, reinstalled and re-verified on the device.
+- **Honest limits:** this was a UI smoke test by one person on one device. BLE/Wi‑Fi peer discovery,
+  acoustic audio, camera/QR and Keystore behavior were **not** exercised end-to-end; no second device
+  was available. The installed APK is a **debug** build; a release artifact still needs your keystore.
+
+After these fixes: `./gradlew testReleaseUnitTest assembleDebug` → **100 tests, 0 failures**.
+
+---
+
+## 9. Review coverage / closing note
 
 All four code reviews are complete and their findings are incorporated above: crypto + native, transports,
 build/tests/manifest, and UI/data/AI/routing/storage. The `FipsCryptographicSelfTest.kt:98` hardcoded vector is

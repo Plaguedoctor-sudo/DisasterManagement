@@ -75,6 +75,21 @@ class DocumentationClaimsTest {
     }
 
     @Test
+    fun testUiDoesNotClaimUnverifiedAirGapOrUnknownLocation() {
+        val layout = source("app/src/main/res/layout/activity_main.xml")
+        assertTrue("Layout must not claim a 100% air gap", !layout.contains("100% AIR-GAPPED"))
+        assertTrue("Layout must not claim strict air-gap enforcement",
+            !layout.contains("STRICT ON-DEVICE AIR-GAP"))
+        assertTrue("Layout must not claim a neural engine", !layout.contains("On-Device Neural"))
+        assertTrue("Layout must not claim keys are mlock-pinned",
+            !layout.contains("pinned in RAM via C11 mlock"))
+
+        val adapter = source("app/src/main/java/network/disaster/management/ui/MessageAdapter.kt")
+        assertTrue("Unknown locations must not be labelled mandatory distress locations",
+            adapter.contains("LOCATION UNAVAILABLE") && adapter.contains("hasVerifiedCoordinates"))
+    }
+
+    @Test
     fun testReleaseBuildUsesR8AndEnforcesCitadelReadOnly() {
         val gradle = source("app/build.gradle.kts")
         assertTrue("Release minification must be enabled", gradle.contains("isMinifyEnabled = true"))

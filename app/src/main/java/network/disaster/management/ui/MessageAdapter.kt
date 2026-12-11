@@ -209,22 +209,40 @@ class MessageAdapter(
                 layoutLocationAttachment.visibility = View.VISIBLE
                 val rawCoords = locMatch.groupValues[1]
                 val parsedCoords = network.disaster.management.system.GpsBeaconHelper.parseBeaconCoordinates("LOC:$rawCoords")
-                if (msg.isEmergency || msg.type == MessageType.EMERGENCY) {
+                val hasVerifiedCoordinates = parsedCoords != null && !rawCoords.equals("UNKNOWN", ignoreCase = true)
+                if (!hasVerifiedCoordinates) {
+                    // A distress beacon may arrive without a GPS fix. Never label a
+                    // placeholder as a mandatory, actionable distress location.
+                    tvLocationCoords.text = "⚠️ LOCATION UNAVAILABLE — no verified GPS fix attached"
+                    tvLocationCoords.setTextColor(0xFFFCD34D.toInt())
+                    layoutLocationAttachment.setBackgroundColor(0xFF3F3F46.toInt())
+                    ivLocationIcon.setColorFilter(0xFFF59E0B.toInt())
+                    layoutLocationAttachment.isClickable = false
+                    layoutLocationAttachment.isFocusable = false
+                    layoutLocationAttachment.setOnClickListener(null)
+                } else if (msg.isEmergency || msg.type == MessageType.EMERGENCY) {
                     tvLocationCoords.text = "🚨 MANDATORY DISTRESS LOCATION: [LOC:$rawCoords]\n👉 Tap to view on Tactical Map"
                     tvLocationCoords.setTextColor(0xFFFECACA.toInt()) // Red-100
                     layoutLocationAttachment.setBackgroundColor(0xFF451A1A.toInt()) // Dark Red
                     ivLocationIcon.setColorFilter(0xFFEF4444.toInt())
+                    layoutLocationAttachment.isClickable = true
+                    layoutLocationAttachment.isFocusable = true
+                    layoutLocationAttachment.setOnClickListener {
+                        if (parsedCoords != null) {
+                            onLocationClick?.invoke(parsedCoords.first, parsedCoords.second, msg.senderName)
+                        }
+                    }
                 } else {
                     tvLocationCoords.text = "📍 VOLUNTARY LOCATION ATTACHMENT: [LOC:$rawCoords]\n👉 Tap to view on Tactical Map"
                     tvLocationCoords.setTextColor(0xFFBAE6FD.toInt()) // Sky-200
                     layoutLocationAttachment.setBackgroundColor(0xFF0C2436.toInt()) // Dark Sky
                     ivLocationIcon.setColorFilter(0xFF38BDF8.toInt())
-                }
-                layoutLocationAttachment.isClickable = true
-                layoutLocationAttachment.isFocusable = true
-                layoutLocationAttachment.setOnClickListener {
-                    if (parsedCoords != null) {
-                        onLocationClick?.invoke(parsedCoords.first, parsedCoords.second, msg.senderName)
+                    layoutLocationAttachment.isClickable = true
+                    layoutLocationAttachment.isFocusable = true
+                    layoutLocationAttachment.setOnClickListener {
+                        if (parsedCoords != null) {
+                            onLocationClick?.invoke(parsedCoords.first, parsedCoords.second, msg.senderName)
+                        }
                     }
                 }
             } else {

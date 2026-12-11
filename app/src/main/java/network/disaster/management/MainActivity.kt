@@ -2199,7 +2199,12 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateCloudTabUi() {
         val tvInfo = findViewById<TextView>(R.id.tvCloudProjectInfo)
-        tvInfo?.text = "Environment: Strictly Local • Zero WAN / Cloud Egress Enforced"
+        val audit = network.disaster.management.localai.LocalAirGapManager.auditAirGapStatus(this)
+        tvInfo?.text = if (audit.isAirGapped) {
+            "Environment: no outbound WAN capability detected. Triage and vaults run locally."
+        } else {
+            "Environment: WAN capability is present. Local-only processing is used, but an air gap is not verified."
+        }
     }
 
     private var activeMediaPlayer: android.media.MediaPlayer? = null

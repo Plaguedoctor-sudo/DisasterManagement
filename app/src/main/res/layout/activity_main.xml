@@ -1373,7 +1373,7 @@
                                 android:layout_width="0dp"
                                 android:layout_height="wrap_content"
                                 android:layout_weight="1"
-                                android:text="🛡️ STRICT ON-DEVICE AIR-GAP"
+                                android:text="🛡️ ON-DEVICE TRIAGE &amp; LOCAL DATA"
                                 android:textColor="#34D399"
                                 android:textSize="13sp"
                                 android:textStyle="bold" />
@@ -1382,7 +1382,7 @@
                                 android:id="@+id/tvCloudUplinkBadge"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="100% AIR-GAPPED"
+                                android:text="AIR-GAP CHECKING"
                                 android:background="#064E3B"
                                 android:textColor="#A7F3D0"
                                 android:textSize="10sp"
@@ -1449,7 +1449,7 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="100% On-Device Neural &amp; Heuristic Engine • Zero Network Latency."
+                            android:text="Deterministic START rules and offline field manuals. No model inference, no network calls."
                             android:textColor="#94A3B8"
                             android:textSize="11sp"
                             android:layout_marginBottom="10dp" />
@@ -1675,7 +1675,7 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="All communications and triage records remain in your encrypted SQLCipher database on this device. Ephemeral 32-byte keys are pinned in RAM via C11 mlock(). Zero cloud synchronization."
+                            android:text="Communications and triage records are stored in a local SQLCipher database. The JNI locked-memory API exists but is not used to pin session keys. No cloud synchronization."
                             android:textColor="#CBD5E1"
                             android:textSize="11sp"
                             android:lineSpacingExtra="2dp" />
