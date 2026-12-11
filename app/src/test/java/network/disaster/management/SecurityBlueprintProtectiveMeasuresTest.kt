@@ -343,7 +343,8 @@ class SecurityBlueprintProtectiveMeasuresTest {
     @Test
     fun testMilitaryStigSecurityHeadersPresent() {
         val headers = ApkPropagationServer.STIG_SECURITY_HEADERS
-        assertTrue("Must enforce Strict-Transport-Security", headers.contains("Strict-Transport-Security"))
+        assertFalse("HSTS is meaningless on a plain-HTTP local server", headers.contains("Strict-Transport-Security"))
+        assertTrue("DNS prefetch must be disabled", headers.contains("X-DNS-Prefetch-Control: off"))
         assertTrue("Must enforce X-Frame-Options: DENY", headers.contains("X-Frame-Options: DENY"))
         assertTrue("Must enforce X-Content-Type-Options: nosniff", headers.contains("X-Content-Type-Options: nosniff"))
         assertTrue("Must enforce Referrer-Policy", headers.contains("Referrer-Policy: strict-origin-when-cross-origin"))

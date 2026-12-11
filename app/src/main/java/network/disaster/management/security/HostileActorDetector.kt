@@ -83,9 +83,11 @@ class HostileActorDetector {
             for (threat in knownThreats) {
                 val distToHostile = coords.distanceTo(threat.location)
                 if (distToHostile <= 250.0) {
-                    profile.trustScore = (profile.trustScore - 70).coerceAtLeast(0)
-                    val flag = "AMBUSH_TRAP_LURE: Claimed safe beacon is inside ${threat.name} engagement cone (${distToHostile.roundToInt()}m)!"
+                    // Stable flag (no distance) so repeated identical messages do not
+                    // decrement trust over and over and falsely mark a peer hostile.
+                    val flag = "AMBUSH_TRAP_LURE: Claimed safe beacon is inside ${threat.name} engagement cone"
                     if (!profile.anomalyFlags.contains(flag)) {
+                        profile.trustScore = (profile.trustScore - 70).coerceAtLeast(0)
                         profile.anomalyFlags.add(flag)
                     }
 
@@ -107,9 +109,9 @@ class HostileActorDetector {
         // 2. Intelligence Probing Detection: Fishing for hidden survivor coordinates
         val containsProbePhrase = probeKeywords.any { upperContent.contains(it) }
         if (containsProbePhrase) {
-            profile.trustScore = (profile.trustScore - 35).coerceAtLeast(0)
             val flag = "INTEL_PROBING: Soliciting civilian hiding locations"
             if (!profile.anomalyFlags.contains(flag)) {
+                profile.trustScore = (profile.trustScore - 35).coerceAtLeast(0)
                 profile.anomalyFlags.add(flag)
             }
         }
@@ -121,9 +123,9 @@ class HostileActorDetector {
             if (dtSeconds in 0.5..3600.0) {
                 val speedKmh = (distMeters / dtSeconds) * 3.6
                 if (speedKmh > 120.0) {
-                    profile.trustScore = (profile.trustScore - 50).coerceAtLeast(0)
-                    val flag = "IMPOSSIBLE_SPEED: ${speedKmh.roundToInt()} km/h kinematic jump across rubble"
+                    val flag = "IMPOSSIBLE_SPEED: kinematic jump across rubble"
                     if (!profile.anomalyFlags.contains(flag)) {
+                        profile.trustScore = (profile.trustScore - 50).coerceAtLeast(0)
                         profile.anomalyFlags.add(flag)
                     }
                 }

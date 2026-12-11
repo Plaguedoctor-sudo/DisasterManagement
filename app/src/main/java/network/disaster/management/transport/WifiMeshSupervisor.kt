@@ -46,7 +46,7 @@ class WifiMeshSupervisor(
 
     private var multicastLock: WifiManager.MulticastLock? = null
     private var udpDiscoverySocket: DatagramSocket? = null
-    private var tcpServerSocket: ServerSocket? = null
+    @Volatile private var tcpServerSocket: ServerSocket? = null
 
     @Volatile private var isRunning = false
 
@@ -188,10 +188,17 @@ class WifiMeshSupervisor(
 
     private fun startUdpBeaconBroadcaster() {
         scope.launch {
-            val beaconText = "$BEACON_MAGIC:$myNodeId:${getTcpListeningPort()}"
-            val beaconBytes = beaconText.toByteArray(Charsets.UTF_8)
-
+            // The beacon used to be built before the TCP server bound; if port 42425 was
+            // taken, the fallback random port was never advertised. Wait for the bind,
+            // and rebuild the beacon each time from the actual listening port.
+            var attempts = 0
+            while (isActive && isRunning && tcpServerSocket == null && attempts < 50) {
+                delay(20L)
+                attempts++
+            }
             while (isActive && isRunning) {
+                val beaconBytes = "$BEACON_MAGIC:$myNodeId:${getTcpListeningPort()}"
+                    .toByteArray(Charsets.UTF_8)
                 sendDiscoveryBeacons(beaconBytes)
                 delay(3000L) // Broadcast beacon every 3 seconds
             }

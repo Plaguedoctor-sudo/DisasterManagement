@@ -1,5 +1,6 @@
 package network.disaster.management.security
 
+import java.net.InetAddress
 import java.net.URI
 
 /**
@@ -26,6 +27,37 @@ object SsrfProtectionValidator {
         "[::1]"
     )
 
+    /** Parses literal IPs without DNS, including single-integer and `127.1` shorthand forms. */
+    private fun resolveLiteral(host: String): InetAddress? {
+        var h = host.trim().removePrefix("[").removeSuffix("]")
+        if (h.startsWith("::ffff:", ignoreCase = true)) h = h.substring(7)
+        return try {
+            when {
+                h.isNotEmpty() && h.all { it.isDigit() } -> {
+                    val value = h.toLongOrNull() ?: return null
+                    if (value !in 0..0xFFFFFFFFL) return null
+                    InetAddress.getByAddress(byteArrayOf(
+                        (value ushr 24).toByte(), (value ushr 16).toByte(),
+                        (value ushr 8).toByte(), value.toByte()
+                    ))
+                }
+                h.count { it == '.' } == 1 -> {
+                    val parts = h.split('.')
+                    val first = parts[0].toIntOrNull() ?: return null
+                    val rest = parts[1].toLongOrNull() ?: return null
+                    if (first !in 0..255 || rest !in 0..0xFFFFFFL) return null
+                    InetAddress.getByAddress(byteArrayOf(
+                        first.toByte(), (rest ushr 16).toByte(),
+                        (rest ushr 8).toByte(), rest.toByte()
+                    ))
+                }
+                else -> InetAddress.getByName(h)
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     fun validateEndpointUrl(urlString: String, allowLoopback: Boolean = false): ValidationResult {
         return try {
             val uri = URI(urlString.trim())
@@ -47,6 +79,14 @@ object SsrfProtectionValidator {
 
             if (host.startsWith("fe80:") || host.startsWith("169.254.")) {
                 return ValidationResult(false, "SSRF VIOLATION: Link-local / cloud metadata address '$host' is prohibited.")
+            }
+
+            // String matching alone misses integer encodings and IPv6-mapped loopback.
+            val literal = resolveLiteral(host)
+            if (!allowLoopback && literal != null &&
+                (literal.isLoopbackAddress || literal.isAnyLocalAddress || literal.isLinkLocalAddress)
+            ) {
+                return ValidationResult(false, "SSRF VIOLATION: Literal address '$host' resolves to a prohibited local/link-local address.")
             }
 
             ValidationResult(true)

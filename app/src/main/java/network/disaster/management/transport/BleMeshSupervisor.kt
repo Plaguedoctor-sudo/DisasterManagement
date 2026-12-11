@@ -49,6 +49,11 @@ class BleMeshSupervisor(
         const val GATT_CHUNK_HEADER_SIZE = 11
         const val OP_GATT_BUNDLE: Byte = 0x01
         const val OP_GATT_BLOOM: Byte = 0x02
+
+        const val MAX_GATT_TOTAL_CHUNKS = 64
+        const val MAX_GATT_CHUNK_BYTES = 512
+        const val MAX_GATT_ASSEMBLY_BYTES = 8192
+        const val MAX_GATT_REASSEMBLY_ENTRIES = 64
     }
 
     private val bluetoothManager = context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
@@ -97,12 +102,14 @@ class BleMeshSupervisor(
     private var scanJob: Job? = null
     private val gattSeqCounter = AtomicInteger(1)
 
-    // Reassembly buffer for incoming GATT chunks: key = "${address}_${seqId}"
+    // Reassembly buffer for incoming GATT chunks: key = "${address}_${seqId}".
+    // Peer-controlled counts/lengths are bounded to prevent remote memory exhaustion.
     private class GattAssembly(
         val seqId: Short,
         val opcode: Byte,
         val totalChunks: Int,
-        val chunks: MutableMap<Int, ByteArray> = ConcurrentHashMap()
+        val chunks: MutableMap<Int, ByteArray> = ConcurrentHashMap(),
+        var totalBytes: Int = 0
     )
     private val reassemblyMap = ConcurrentHashMap<String, GattAssembly>()
 
@@ -566,8 +573,15 @@ class BleMeshSupervisor(
         peerCooldownMap[address] = System.currentTimeMillis()
 
         scope.launch {
-            // Priority 0: If bonded/paired, try RFCOMM socket directly
-            if (device.bondState == BluetoothDevice.BOND_BONDED) {
+            // Priority 0: If bonded/paired, try RFCOMM socket directly.
+            // bondState requires BLUETOOTH_CONNECT on API 31+; a denial must not kill
+            // the whole discovery coroutine before GATT fallback runs.
+            val bonded = try {
+                device.bondState == BluetoothDevice.BOND_BONDED
+            } catch (_: SecurityException) {
+                false
+            }
+            if (bonded) {
                 try {
                     val rfcomm = device.createInsecureRfcommSocketToServiceRecord(RFCOMM_UUID)
                     rfcomm.connect()
@@ -689,7 +703,9 @@ class BleMeshSupervisor(
 
         val peerEntry = activeGattClients[gatt.device.address]
         val mtu = peerEntry?.second ?: 23
-        val maxChunkBody = (mtu - 3 - GATT_CHUNK_HEADER_SIZE).coerceIn(12, 480)
+        // ATT payload is mtu-3 bytes; the frame includes an 11-byte header. A lower
+        // bound of 12 used to emit 23-byte writes on a 20-byte ATT payload (default MTU).
+        val maxChunkBody = (mtu - 3 - GATT_CHUNK_HEADER_SIZE).coerceIn(1, 480)
         val totalChunks = ((data.size + maxChunkBody - 1) / maxChunkBody).coerceAtLeast(1)
         val seqId = gattSeqCounter.incrementAndGet().toShort()
 
@@ -711,6 +727,7 @@ class BleMeshSupervisor(
             val writeSuccess = writeGattChunk(gatt, charData, frame)
             if (!writeSuccess) {
                 Log.w(TAG, "GATT write failed for chunk $i/$totalChunks to ${gatt.device.address}")
+                return@withContext false // do not report a failed send as delivered
             }
             delay(12L) // 12ms pacing ensures BLE hardware buffers do not overflow
         }
@@ -787,7 +804,11 @@ class BleMeshSupervisor(
         sendGattData(gatt, OP_GATT_BLOOM, payload.array())
     }
 
+    @Synchronized
     private fun handleIncomingGattChunk(device: BluetoothDevice, data: ByteArray) {
+        // This is an untrusted ingress path: apply the same rate limiting as the socket path
+        // and validate every peer-controlled count before allocating anything.
+        if (!rateLimiter.allowPacket(device.address, "GATT_CHUNK")) return
         if (data.size < GATT_CHUNK_HEADER_SIZE) return
         val buf = ByteBuffer.wrap(data).order(ByteOrder.BIG_ENDIAN)
         val magic = buf.short
@@ -797,23 +818,37 @@ class BleMeshSupervisor(
         val chunkIdx = buf.short.toInt() and 0xFFFF
         val totalChunks = buf.short.toInt() and 0xFFFF
         val chunkLen = buf.short.toInt() and 0xFFFF
+        if (totalChunks <= 0 || totalChunks > MAX_GATT_TOTAL_CHUNKS) return
+        if (chunkIdx < 0 || chunkIdx >= totalChunks) return
+        if (chunkLen <= 0 || chunkLen > MAX_GATT_CHUNK_BYTES) return
         if (data.size < GATT_CHUNK_HEADER_SIZE + chunkLen) return
 
         val chunkBytes = ByteArray(chunkLen)
         buf.get(chunkBytes)
 
         val key = "${device.address}_$seqId"
-        val assembly = reassemblyMap.computeIfAbsent(key) {
-            GattAssembly(seqId, opcode, totalChunks)
+        val existing = reassemblyMap[key]
+        if (existing != null && (existing.totalChunks != totalChunks || existing.opcode != opcode)) return
+        if (existing == null && reassemblyMap.size >= MAX_GATT_REASSEMBLY_ENTRIES) return
+
+        val assembly = existing ?: GattAssembly(seqId, opcode, totalChunks).also {
+            reassemblyMap[key] = it
         }
+        if (assembly.chunks.containsKey(chunkIdx)) return // duplicate chunk, ignore
+        if (assembly.totalBytes + chunkBytes.size > MAX_GATT_ASSEMBLY_BYTES) return
         assembly.chunks[chunkIdx] = chunkBytes
+        assembly.totalBytes += chunkBytes.size
 
         if (assembly.chunks.size >= totalChunks) {
+            // Synchronized method: no other callback can complete/remove this assembly.
             reassemblyMap.remove(key)
-            val totalBytes = assembly.chunks.entries.sortedBy { it.key }.fold(0) { acc, e -> acc + e.value.size }
-            val fullPayload = ByteBuffer.allocate(totalBytes)
-            assembly.chunks.entries.sortedBy { it.key }.forEach { fullPayload.put(it.value) }
-            val completeData = fullPayload.array()
+            val completeData = ByteArray(assembly.totalBytes)
+            var offset = 0
+            for (index in 0 until totalChunks) {
+                val part = assembly.chunks[index] ?: return // missing chunk -> malformed sequence
+                System.arraycopy(part, 0, completeData, offset, part.size)
+                offset += part.size
+            }
 
             when (opcode) {
                 OP_GATT_BUNDLE -> {
@@ -821,9 +856,7 @@ class BleMeshSupervisor(
                     router.processIngressPacket(frame)
                     Log.i(TAG, "GATT: Ingress packet 4,096 bytes successfully delivered from ${device.address}")
                 }
-                OP_GATT_BLOOM -> {
-                    handleIncomingGattBloom(device, completeData)
-                }
+                OP_GATT_BLOOM -> handleIncomingGattBloom(device, completeData)
             }
         }
     }

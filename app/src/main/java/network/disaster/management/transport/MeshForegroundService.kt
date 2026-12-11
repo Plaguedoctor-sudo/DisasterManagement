@@ -60,7 +60,7 @@ class MeshForegroundService : Service() {
 
         val notif = NotificationCompat.Builder(this, "disaster_daemon")
             .setContentTitle("Civil Disaster Telemetry Service")
-            .setContentText("Mesh transceivers active (Wi-Fi Direct, Hotspot, BLE & Ultrasonic).")
+            .setContentText("Disaster mesh service running. Active radios depend on settings and permissions.")
             .setSmallIcon(android.R.drawable.stat_notify_sync)
             .setOngoing(true)
             .build()
@@ -84,8 +84,11 @@ class MeshForegroundService : Service() {
 
         startAllTransceivers()
 
-        // Acoustic background ultrasonic listener
-        try {
+        // Acoustic listener only when the user actually granted RECORD_AUDIO.
+        val hasRecordAudio = androidx.core.content.ContextCompat.checkSelfPermission(
+            this, android.Manifest.permission.RECORD_AUDIO
+        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (hasRecordAudio) try {
             acousticModem.startAcousticListener { distressBytes ->
                 scope.launch(Dispatchers.IO) {
                     val hexTag = distressBytes.joinToString("") { "%02X".format(it) }

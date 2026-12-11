@@ -14,6 +14,7 @@ import java.net.Inet4Address
 import java.net.NetworkInterface
 import java.net.ServerSocket
 import java.net.Socket
+import java.util.concurrent.Semaphore
 import kotlin.concurrent.thread
 
 /**
@@ -36,8 +37,7 @@ class ApkPropagationServer(private val context: Context) {
          * STIG-Compliant Security Response Headers (Blueprint Section 10).
          */
         val STIG_SECURITY_HEADERS = """
-            X-DNS-Prefetch-Control: on
-            Strict-Transport-Security: max-age=63072000; includeSubDomains; preload
+            X-DNS-Prefetch-Control: off
             X-Frame-Options: DENY
             X-Content-Type-Options: nosniff
             X-XSS-Protection: 1; mode=block
@@ -50,30 +50,48 @@ class ApkPropagationServer(private val context: Context) {
     }
 
     private var serverSocket: ServerSocket? = null
-    private var isRunning = false
+    @Volatile private var isRunning = false
+    @Volatile var activePort: Int = SERVER_PORT
+        private set
     private val rateLimiter = MeshRateLimiter(peerLimitPerSec = 15, channelLimitPerSec = 50)
+    private val clientSlots = Semaphore(16)
 
-    fun start() {
+    fun start(port: Int = SERVER_PORT) {
         if (isRunning) return
         isRunning = true
 
         thread(start = true, name = "ApkPropagation-Server", isDaemon = true) {
             try {
-                serverSocket = ServerSocket(SERVER_PORT)
-                Log.i(TAG, "Offline APK propagation server listening on port $SERVER_PORT")
+                serverSocket = ServerSocket(port)
+                activePort = serverSocket!!.localPort
+                Log.i(TAG, "Offline APK propagation server listening on port $activePort")
 
                 while (isRunning && serverSocket != null && !serverSocket!!.isClosed) {
                     try {
                         val client = serverSocket!!.accept()
+                        // Cap concurrent connections BEFORE spawning work: an attacker
+                        // opening many slow sockets could otherwise exhaust app threads.
+                        if (!clientSlots.tryAcquire()) {
+                            client.close()
+                            continue
+                        }
                         thread(start = true, isDaemon = true) {
-                            handleClient(client)
+                            try {
+                                handleClient(client)
+                            } finally {
+                                clientSlots.release()
+                                try { client.close() } catch (_: Exception) {}
+                            }
                         }
                     } catch (e: Exception) {
                         if (!isRunning) break
                     }
                 }
             } catch (e: Exception) {
-                Log.w(TAG, "Could not bind server port $SERVER_PORT: ${e.message}")
+                // Reset state so a later start() can retry after the port is freed.
+                isRunning = false
+                serverSocket = null
+                Log.w(TAG, "Could not bind server port $port: ${e.message}")
             }
         }
     }
