@@ -272,7 +272,7 @@ class OpticalFountainActivity : AppCompatActivity() {
             lastDecodedSeed = -1
             pbRank.progress = 0
             tvStatus.text = "Awaiting LT QR droplets... (Rank 0/32)"
-            tvLogs.text = "[Reset] Peeling decoder cleared. Ready for next stream."
+            tvLogs.text = "[Reset] Gaussian-elimination decoder cleared. Ready for next stream."
             Toast.makeText(this, "Decoder solver reset", Toast.LENGTH_SHORT).show()
         }
 

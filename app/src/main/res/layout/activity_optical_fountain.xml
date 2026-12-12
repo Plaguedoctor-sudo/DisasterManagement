@@ -110,7 +110,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Point receiving device camera at this animated QR stream.\nGaussian peeling solves full 4KB packet upon 32-40 droplets."
+                android:text="Point receiving device camera at this animated QR stream.\nGF(2) Gaussian elimination solves the 4KB packet from enough droplets."
                 android:textColor="#777777"
                 android:textSize="11sp"
                 android:gravity="center"
@@ -260,7 +260,7 @@
                     android:textColor="#AAAAAA"
                     android:textSize="11sp"
                     android:fontFamily="monospace"
-                    android:text="[Ready] Peeling decoder initialized for K=32 blocks.\nPoint camera at transmitting device." />
+                    android:text="[Ready] GF(2) Gaussian-elimination decoder initialized for 32 source blocks.\nPoint camera at transmitting device." />
             </ScrollView>
         </LinearLayout>
 

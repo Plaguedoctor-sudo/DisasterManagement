@@ -168,6 +168,31 @@ class CoreFeasibilityTest {
     }
 
     @Test
+    fun testEnvelopeMinimumSizeAndDeclaredFlags() {
+        val minimal = EnvelopeFormat.EmergencyEnvelope(
+            hopLimit = 15.toByte(), ttlExpirySeconds = 60,
+            shortBundleId = ByteArray(8), ephemeralX25519Pub = ByteArray(32),
+            nonce = ByteArray(8), ciphertext = ByteArray(10), poly1305Tag = ByteArray(16)
+        )
+        val frame = EnvelopeFormat.serializeEmergency(minimal)
+        assertEquals(84, frame.size)
+        assertNotNull(EnvelopeFormat.deserializeEmergency(frame))
+        assertNull("A 73-byte frame is below the 74-byte minimum",
+            EnvelopeFormat.deserializeEmergency(frame.copyOf(73)))
+
+        val before = EnvelopeFormat.Tier1Envelope(
+            hopLimit = 7.toByte(), creationEpoch = 1L, ttlExpiry = 2L,
+            powDifficulty = 2, powNonce = 0, bundleId = ByteArray(32),
+            rollingRecipientTag = ByteArray(16), ephemeralX25519Pub = ByteArray(32),
+            mlKemCiphertext = ByteArray(1088), nonce = ByteArray(12), bucketLength = 0,
+            encryptedBody = ByteArray(2864), macTag = ByteArray(16), flags = 0
+        )
+        val roundTrip = EnvelopeFormat.deserializeTier1(EnvelopeFormat.serializeTier1(before))
+        assertNotNull(roundTrip)
+        assertEquals("Declared flags must survive serialization", 0.toByte(), roundTrip!!.flags)
+    }
+
+    @Test
     fun testFips203MlKem768RoundTrip() {
         val engine = HybridEngine()
         val keyPair = engine.generateMlKem768KeyPair()

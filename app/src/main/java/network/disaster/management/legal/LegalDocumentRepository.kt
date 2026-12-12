@@ -31,14 +31,15 @@ object LegalDocumentRepository {
             hardware serials (IMEI), or interfere with public safety radio frequencies.
         2.3 Ad-Hoc Store-and-Forward Relaying: To ensure continuity of communication 
             across fragmented disaster zones, intermediate devices act as automated data 
-            relays. All transit packets use authenticated end-to-end payload encapsulation 
-            to guarantee that intermediary nodes cannot access or alter community data.
+            relays. Tier-1 payloads use AEAD with authenticated metadata, and emergency 
+            beacons carry a verifiable HMAC. Keys are shared out-of-band (QR); there is 
+            no automated end-to-end key negotiation between devices.
 
         3. DATA RECORD INTEGRITY & LOGGING
         --------------------------------------------------------------------------------
         3.1 Cryptographic Audit Trails: Field logs, sensor readings, and incident reports 
-            are secured using deterministic hashing and digital signatures to prevent 
-            data corruption, loss of record integrity, or payload tampering during transit.
+            are secured using chained hash values to help detect unintended changes; 
+            they are not a substitute for a signed, tamper-evident log.
         3.2 Automated Resource Limits: The utility enforces dynamic storage quotas to 
             prevent large file transfers from saturating flash storage on participant 
             devices. High-priority distress packets are prioritized automatically.

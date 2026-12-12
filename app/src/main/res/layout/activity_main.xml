@@ -1216,7 +1216,7 @@
                         android:id="@+id/rbAirgap"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="Air-Gapped Offline Mode (Battery Saver)"
+                        android:text="Local-Only Policy (Battery Saver)"
                         android:textColor="#CCCCCC"
                         android:checked="true" />
 
@@ -1224,8 +1224,9 @@
                         android:id="@+id/rbOpportunistic"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="Opportunistic WAN Egress (DNS Port 53 Tunneling)"
-                        android:textColor="#CCCCCC" />
+                        android:text="WAN Egress — not implemented"
+                        android:textColor="#808080"
+                        android:enabled="false" />
                 </RadioGroup>
 
                 <!-- Storage Pool Quotas Card -->

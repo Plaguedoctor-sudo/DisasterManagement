@@ -206,7 +206,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="STRICT AIR-GAP ENFORCED (Zero External Internet Connectivity)"
+                android:text="AIR-GAP NOT VERIFIED (WAN capability present)"
                 android:textColor="#34D399"
                 android:textSize="12sp"
                 android:textStyle="bold"
@@ -225,7 +225,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="• Cloud / WAN Egress: Permanently neutralized&#10;• Remote Servers / Endpoints: None (Zero remote dependencies)&#10;• On-Device Intelligence: 100% local memory-resident execution&#10;• Local Vault: AES-256 SQLCipher encrypted on-device database&#10;• Physical Transport: Peer-to-peer BLE &amp; Wi-Fi Direct only"
+                android:text="• Cloud / WAN Egress: Not blocked by this app; INTERNET permission is present&#10;• Remote Servers / Endpoints: None called by app code&#10;• On-Device Intelligence: Deterministic local rules only&#10;• Local Vault: AES-256 SQLCipher encrypted on-device database&#10;• Physical Transport: Peer-to-peer BLE &amp; Wi-Fi Direct"
                 android:textColor="#E2E8F0"
                 android:textSize="11sp"
                 android:lineSpacingExtra="3dp"

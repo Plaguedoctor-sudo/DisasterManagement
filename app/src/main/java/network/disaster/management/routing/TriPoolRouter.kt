@@ -5,6 +5,7 @@ import network.disaster.management.crypto.EmergencyBeaconAuth
 import network.disaster.management.storage.LowWearCryptoShredder
 import java.nio.ByteBuffer
 import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
 
 interface BundleStorageVault {
     fun storeBundleWithSubkey(bundleId: ByteArray, poolType: String, payload: ByteArray): Boolean
@@ -27,6 +28,26 @@ class TriPoolRouter(
     private val minimumPoWDifficulty: Int = 2
 ) {
     enum class RouteVerdict { ACCEPTED_POOL_A, ACCEPTED_POOL_B, ACCEPTED_POOL_C, DROPPED }
+
+    /** Bounded replay cache: a packet ID is only accepted once within the replay window. */
+    private val seenBundles = ConcurrentHashMap<String, Long>()
+
+    private fun isReplay(bundleId: ByteArray): Boolean {
+        val key = bundleId.joinToString("") { "%02X".format(it) }
+        val now = System.currentTimeMillis()
+        if (seenBundles.size > MAX_REPLAY_ENTRIES) {
+            seenBundles.entries.removeIf { now - it.value >= REPLAY_WINDOW_MS }
+        }
+        val previous = seenBundles.putIfAbsent(key, now) ?: return false
+        if (now - previous < REPLAY_WINDOW_MS) return true
+        seenBundles[key] = now
+        return false
+    }
+
+    private companion object {
+        const val REPLAY_WINDOW_MS = 10 * 60 * 1000L
+        const val MAX_REPLAY_ENTRIES = 1024
+    }
 
     fun processIngressPacket(raw: ByteArray): RouteVerdict {
         if (raw.size < 16) return RouteVerdict.DROPPED
@@ -64,6 +85,8 @@ class TriPoolRouter(
         } else {
             System.arraycopy(raw, 0x08, bundleId, 0, minOf(8, raw.size - 8))
         }
+
+        if (isReplay(bundleId)) return RouteVerdict.DROPPED
 
         // A failed vault write must never be reported as an accepted bundle.
         fun stored(pool: String, payload: ByteArray, verdict: RouteVerdict): RouteVerdict =

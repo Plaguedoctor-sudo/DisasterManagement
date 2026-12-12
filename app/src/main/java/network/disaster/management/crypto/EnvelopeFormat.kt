@@ -100,7 +100,9 @@ object EnvelopeFormat {
         val buffer = ByteBuffer.allocate(TIER_S_SIZE).order(ByteOrder.BIG_ENDIAN)
         buffer.putShort(MAGIC_HEADER)
         buffer.put(PROTO_VERSION_TIER1)
-        buffer.put((env.flags.toInt() or FLAG_ENCRYPTED.toInt()).toByte())
+        // Serialize the declared flags exactly. Callers are responsible for setting
+        // FLAG_ENCRYPTED; the old unconditional OR hid logic errors from tests.
+        buffer.put(env.flags)
         buffer.put(env.hopLimit)
         buffer.put(ByteArray(3))
         buffer.putLong(env.creationEpoch)
@@ -183,7 +185,8 @@ object EnvelopeFormat {
     }
 
     fun deserializeEmergency(raw: ByteArray): EmergencyEnvelope? {
-        if (raw.size < 71) return null
+        // Minimum valid frame: 4 + 4 + 8 + 32 + 8 + 2 + ciphertext + 16 = 74 bytes.
+        if (raw.size < 74) return null
         return try {
             val buffer = ByteBuffer.wrap(raw).order(ByteOrder.BIG_ENDIAN)
             val magic = buffer.get()

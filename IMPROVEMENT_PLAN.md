@@ -425,14 +425,20 @@ installed (`adb install -r`), launched, and exercised through the UI. Results:
   hazard dialogs; message composition into the feed; roll-call button; hotspot peer scan; air-gap
   audit dialog; triage/SITREP chips; siren/strobe toggles (turned back OFF after testing).
 - **No crash/ANR/FATAL/SQLite/SecurityException** appeared in logcat for the app process during the run.
-- **Two bugs were found on device and fixed:** `LOC:UNKNOWN` was labelled "MANDATORY DISTRESS
-  LOCATION", and the AI tab still claimed a neural engine, mlock-pinned keys and a strict air gap.
-  Both were corrected, rebuilt, reinstalled and re-verified on the device.
+- **Bugs found on device and fixed:** `LOC:UNKNOWN` was labelled "MANDATORY DISTRESS LOCATION";
+  the AI tab claimed a neural engine, mlock-pinned keys and a strict air gap; Settings claimed
+  "STRICT AIR-GAP ENFORCED" and permanently neutralized WAN egress; the RELAYS tab still offered a
+  DNS-port-53 tunneling mode that had been deleted; the Terms dialog overstated end-to-end security
+  and "digital signatures"; the optical UI called its decoder "peeling". All were corrected and
+  guarded by static assertions. The optical fountain streamed animated QR droplets and the camera
+  droplet-scanner mode opened without crashes.
+- **Code hardening completed in parallel:** bounded replay cache in `TriPoolRouter`, WGS-84 coordinate
+  range validation, exact 74-byte emergency minimum and declared-flag serialization.
 - **Honest limits:** this was a UI smoke test by one person on one device. BLE/Wi‑Fi peer discovery,
   acoustic audio, camera/QR and Keystore behavior were **not** exercised end-to-end; no second device
   was available. The installed APK is a **debug** build; a release artifact still needs your keystore.
 
-After these fixes: `./gradlew testReleaseUnitTest assembleDebug` → **100 tests, 0 failures**.
+After these fixes: `./gradlew testReleaseUnitTest assembleDebug` → **103 tests, 0 failures**.
 
 ---
 

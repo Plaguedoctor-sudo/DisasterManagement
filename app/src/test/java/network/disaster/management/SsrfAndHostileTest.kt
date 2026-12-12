@@ -12,6 +12,14 @@ import org.junit.Test
 class SsrfAndHostileTest {
 
     @Test
+    fun testImpossibleCoordinatesAreRejected() {
+        val detector = HostileActorDetector()
+        org.junit.Assert.assertNull(detector.parseCoordinates("team at LOC:999.9,999.9"))
+        org.junit.Assert.assertNull(detector.parseCoordinates("team at LOC:12.3,999.9"))
+        org.junit.Assert.assertNotNull(detector.parseCoordinates("team at LOC:34.05,-118.24"))
+    }
+
+    @Test
     fun testRepeatedIdenticalProbeDoesNotEscalateTrustForever() {
         val detector = HostileActorDetector()
         val base = 1_700_000_000_000L

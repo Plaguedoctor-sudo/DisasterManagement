@@ -72,6 +72,15 @@ class ProofOfWorkTest {
     }
 
     @Test
+    fun testReplayedBundleIsDropped() {
+        val router = TriPoolRouter(Vault(true), ByteArray(16))
+        val raw = EnvelopeFormat.serializeTier1(powEnvelope(2))
+        org.junit.Assert.assertEquals(TriPoolRouter.RouteVerdict.ACCEPTED_POOL_B, router.processIngressPacket(raw))
+        org.junit.Assert.assertEquals("A replayed bundle ID must be dropped",
+            TriPoolRouter.RouteVerdict.DROPPED, router.processIngressPacket(raw))
+    }
+
+    @Test
     fun testFailedEmergencyVaultWriteIsNotReportedAsAccepted() {
         val key = ByteArray(32) { 0x13 }
         val unsigned = EnvelopeFormat.EmergencyEnvelope(

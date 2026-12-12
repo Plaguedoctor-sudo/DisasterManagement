@@ -53,7 +53,8 @@ class HostileActorDetector {
         if (matcher.find()) {
             val lat = matcher.group(1)?.toDoubleOrNull()
             val lon = matcher.group(2)?.toDoubleOrNull()
-            if (lat != null && lon != null) {
+            // Impossible coordinates were previously accepted and used in distance checks.
+            if (lat != null && lon != null && lat in -90.0..90.0 && lon in -180.0..180.0) {
                 return TacticalPoint(lat, lon)
             }
         }

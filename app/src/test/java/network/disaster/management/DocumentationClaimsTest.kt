@@ -81,8 +81,25 @@ class DocumentationClaimsTest {
         assertTrue("Layout must not claim strict air-gap enforcement",
             !layout.contains("STRICT ON-DEVICE AIR-GAP"))
         assertTrue("Layout must not claim a neural engine", !layout.contains("On-Device Neural"))
+        assertTrue("Layout must not advertise removed DNS tunneling",
+            !layout.contains("DNS Port 53 Tunneling"))
+
+        val optical = source("app/src/main/res/layout/activity_optical_fountain.xml")
+        assertTrue("Optical UI must not claim a peeling decoder", !optical.contains("peeling"))
+        assertTrue("Optical UI must not claim Gaussian peeling",
+            !source("app/src/main/java/network/disaster/management/ui/OpticalFountainActivity.kt").contains("Peeling decoder"))
         assertTrue("Layout must not claim keys are mlock-pinned",
             !layout.contains("pinned in RAM via C11 mlock"))
+
+        val settings = source("app/src/main/res/layout/activity_settings.xml")
+        assertTrue("Settings must not claim a verified air gap",
+            !settings.contains("STRICT AIR-GAP ENFORCED"))
+        assertTrue("Settings must not claim WAN egress is permanently neutralized",
+            !settings.contains("Permanently neutralized"))
+
+        val legal = source("app/src/main/java/network/disaster/management/legal/LegalDocumentRepository.kt")
+        assertTrue("Legal text must not claim authenticated end-to-end transport",
+            !legal.contains("authenticated end-to-end payload encapsulation"))
 
         val adapter = source("app/src/main/java/network/disaster/management/ui/MessageAdapter.kt")
         assertTrue("Unknown locations must not be labelled mandatory distress locations",
