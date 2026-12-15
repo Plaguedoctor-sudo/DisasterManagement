@@ -490,9 +490,31 @@ independent security/clinical review plus two-device field trials cannot be perf
 
 After these fixes: `./gradlew clean testReleaseUnitTest assembleDebug assembleDebugAndroidTest` →
 **112 unit tests, 0 failures**; instrumented tests compile. The first `connectedAndroidTest` runs
-used the deprecated default runner and the app ANR'd during startup; the runner was changed to
-`androidx.test.runner.AndroidJUnitRunner`, but the device disconnected before a successful
-instrumented run, so that remains unverified.
+used the deprecated default runner and the app ANR'd during startup; after switching to
+`androidx.test.runner.AndroidJUnitRunner`, a two-device `connectedAndroidTest` run passed:
+**2 tests, 0 failures**, one on each handset.
+
+### Two-device field trial (2026-12-15)
+
+Devices: **SM-M145F (Android 15)** and **OPD2304 / OnePlus Pad (Android 14 — the original
+hardware in the old status claims)**, both on the same Wi-Fi network.
+
+- **Passed:** the latest debug APK installed and launched on both; `connectedAndroidTest` green on both;
+  real Wi-Fi LAN peer discovery — each device displayed the other's IP (`10.148.171.138` /
+  `10.148.171.207`) on port 42425, and status showed "Mesh Active (Wi-Fi: 2)".
+- **Failed:** a `I AM SAFE` broadcast from the phone appeared **only on the phone**. The tablet's
+  feed remained "No broadcast messages yet". Root cause is architectural, not a transport bug:
+  group keys are random per install and the `PeerKeyAgreement` module is not wired into QR pairing,
+  so a peer cannot decrypt another device's traffic. SOS beacons have the same restriction unless
+  the sender's identity is in the receiver's trust registry.
+- **Not exercised:** acoustic audio, optical QR decode between devices, media chunk transfer,
+  BLE-only discovery (tablet/phone BLE showed 0 connected peers), and Keystore behavior.
+- **Note:** `connectedAndroidTest` uninstalls the app from the devices afterwards; both were
+  reinstalled before the manual trial.
+
+**Conclusion:** transport discovery works between two real devices, but end-to-end messaging does
+not. This is the single largest remaining blocker to field readiness and confirms that the
+handshake must be wired into QR pairing before any cross-device claim can be made.
 
 ---
 
