@@ -80,7 +80,15 @@ class GroupChatActivity : AppCompatActivity() {
 
         groupId = intent.getStringExtra("EXTRA_GROUP_ID") ?: "GROUP_PUBLIC_BROADCAST"
         shredder = LowWearCryptoShredder(this)
-        router = TriPoolRouter(shredder, localRecipientTag)
+        router = TriPoolRouter(
+            shredder, localRecipientTag,
+            ttlValidator = { created, expiry ->
+                network.disaster.management.routing.TimeConsensusManager.shared.isPacketWithinTtl(created, expiry)
+            },
+            trustedSigners = {
+                listOf(network.disaster.management.security.DeviceIdentityManager.getOrCreate(this).publicKey)
+            }
+        )
         mediaChunker = MediaChunkingEngine(this, shredder)
 
         currentGroup = shredder.getGroupById(groupId)

@@ -161,7 +161,15 @@ class MainActivity : AppCompatActivity() {
         shredder = LowWearCryptoShredder(this)
         shredder.recordAuditEntry("SYSTEM_BOOT", "LOCAL_NODE", "SUCCESS", "Local known-answer self-tests passed (not FIPS validation); SQLite PRAGMA secure_delete active")
 
-        router = TriPoolRouter(shredder, localRecipientTag)
+        router = TriPoolRouter(
+            shredder, localRecipientTag,
+            ttlValidator = { created, expiry ->
+                network.disaster.management.routing.TimeConsensusManager.shared.isPacketWithinTtl(created, expiry)
+            },
+            trustedSigners = {
+                listOf(network.disaster.management.security.DeviceIdentityManager.getOrCreate(this).publicKey)
+            }
+        )
         mediaChunker = MediaChunkingEngine(this, shredder)
         batteryManager = OemBatteryManager(this)
         gpsHelper = GpsBeaconHelper(this)
@@ -1538,16 +1546,19 @@ class MainActivity : AppCompatActivity() {
                 ciphertext = emergencyAlert,
                 poly1305Tag = ByteArray(16)
             )
-            val authedEnv = unsignedEnv.copy(
-                poly1305Tag = EmergencyBeaconAuth.computeTag(beaconKey, unsignedEnv)
+            val identity = network.disaster.management.security.DeviceIdentityManager.getOrCreate(this@MainActivity)
+            val signedEnv = unsignedEnv.copy(
+                poly1305Tag = EmergencyBeaconAuth.computeTag(beaconKey, unsignedEnv),
+                signature = EmergencyBeaconAuth.signWithIdentity(unsignedEnv, identity.privateKey)
             )
-            val serialized = EnvelopeFormat.serializeEmergency(authedEnv)
+            val serialized = EnvelopeFormat.serializeEmergency(signedEnv)
 
             // Store in Pool A (Emergency 50MB quota)
             val verdict = router.processIngressPacket(serialized)
 
             // Broadcast immediately across all active mesh transports (Wi-Fi & BLE)
-            network.disaster.management.transport.ResilientTransportSupervisor.broadcastEverywhere(serialized)
+            val deliveryReport = network.disaster.management.transport.ResilientTransportSupervisor
+                .broadcastEverywhere(serialized)
 
             // Save message into local feed
             val msg = FeedMessage(
@@ -1581,7 +1592,7 @@ class MainActivity : AppCompatActivity() {
                 val storageText = if (storedLocally) "" else " — WARNING: local feed write failed"
                 Toast.makeText(
                     this@MainActivity,
-                    "Distress transmitted via mesh$acousticText [$coordStr] — $verdictText$storageText",
+                    "Distress attempted: ${deliveryReport.describe()}$acousticText [$coordStr] — $verdictText$storageText",
                     Toast.LENGTH_LONG
                 ).show()
                 loadBroadcastMessages()

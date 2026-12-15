@@ -9,29 +9,59 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.util.UUID
 
+data class TransportAttempt(val transport: String, val peers: Int, val error: String?)
+
+/**
+ * Reports what was attempted, NOT what was delivered. There is no ACK/receipt
+ * protocol yet, so "peers" is the number of live links at send time. Callers
+ * must not describe this as confirmed delivery.
+ */
+data class BroadcastReport(val attempts: List<TransportAttempt>) {
+    val totalPeers: Int get() = attempts.sumOf { it.peers }
+    val anyAttempted: Boolean get() = attempts.any { it.peers > 0 && it.error == null }
+    fun describe(): String = if (attempts.isEmpty()) {
+        "no transports available"
+    } else {
+        attempts.joinToString(", ") { a ->
+            when {
+                a.error != null -> "${a.transport}: failed (${a.error})"
+                a.peers == 0 -> "${a.transport}: no peers"
+                else -> "${a.transport}: sent to ${a.peers} peer(s), delivery unconfirmed"
+            }
+        }
+    }
+}
+
 class ResilientTransportSupervisor {
     companion object {
         val RFCOMM_UUID: UUID = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB")
 
-        /**
-         * Dispatches an invariant 4,096-byte packet concurrently across ALL active physical mediums:
-         * Wi-Fi Mesh (LAN/Hotspot) and Bluetooth Mesh (L2CAP CoC / RFCOMM).
-         */
-        fun broadcastEverywhere(packet: ByteArray) {
-            // 1. Wi-Fi Hotspot / LAN Mesh
-            try {
+        fun broadcastEverywhere(packet: ByteArray): BroadcastReport {
+            val attempts = mutableListOf<TransportAttempt>()
+
+            fun attempt(name: String, peers: Int, send: () -> Unit) {
+                val error = try {
+                    send()
+                    null
+                } catch (e: Throwable) {
+                    e.message ?: e::class.simpleName
+                }
+                attempts.add(TransportAttempt(name, peers, error))
+            }
+
+            attempt("Wi-Fi mesh", WifiMeshSupervisor.shared?.getActivePeerCount() ?: 0) {
                 WifiMeshSupervisor.shared?.broadcastPacket(packet)
-            } catch (_: Throwable) {}
-
-            // 2. Wi-Fi Direct (P2P zero-network) Mesh
-            try {
+                    ?: throw IllegalStateException("supervisor unavailable")
+            }
+            attempt("Wi-Fi Direct", WifiDirectMeshSupervisor.shared?.getActivePeerCount() ?: 0) {
                 WifiDirectMeshSupervisor.shared?.broadcastPacket(packet)
-            } catch (_: Throwable) {}
-
-            // 3. Bluetooth Mesh (L2CAP CoC / RFCOMM / GATT)
-            try {
+                    ?: throw IllegalStateException("supervisor unavailable")
+            }
+            attempt("BLE mesh", BleMeshSupervisor.shared?.getActivePeerCount() ?: 0) {
                 BleMeshSupervisor.shared?.broadcastPacket(packet)
-            } catch (_: Throwable) {}
+                    ?: throw IllegalStateException("supervisor unavailable")
+            }
+            return BroadcastReport(attempts)
         }
     }
 

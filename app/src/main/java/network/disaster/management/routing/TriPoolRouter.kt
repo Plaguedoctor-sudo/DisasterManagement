@@ -25,7 +25,11 @@ class TriPoolRouter(
     private val messageSink: ((network.disaster.management.model.FeedMessage) -> Unit)? = null,
     private val groupKeyProvider: () -> List<ByteArray> = { shredder.getGroupSecretKeys() },
     private val groupIdProvider: () -> List<String> = { shredder.getGroupIds() },
-    private val minimumPoWDifficulty: Int = 2
+    private val minimumPoWDifficulty: Int = 2,
+    /** Production supplies the consensus-time TTL check; tests can inject a fixed clock. */
+    private val ttlValidator: (creationEpoch: Long, ttlExpiry: Long) -> Boolean = { _, _ -> true },
+    /** Trust anchor: Ed25519 public keys of paired devices (plus this device). */
+    private val trustedSigners: () -> List<ByteArray> = { emptyList() }
 ) {
     enum class RouteVerdict { ACCEPTED_POOL_A, ACCEPTED_POOL_B, ACCEPTED_POOL_C, DROPPED }
 
@@ -86,6 +90,13 @@ class TriPoolRouter(
             System.arraycopy(raw, 0x08, bundleId, 0, minOf(8, raw.size - 8))
         }
 
+        // Consensus TTL binds packets to a valid off-grid time window. Without this,
+        // a captured packet can be replayed indefinitely within the bundle-ID window.
+        if (isTier1Envelope) {
+            val env = EnvelopeFormat.deserializeTier1(raw)
+            if (env != null && !ttlValidator(env.creationEpoch, env.ttlExpiry)) return RouteVerdict.DROPPED
+        }
+
         if (isReplay(bundleId)) return RouteVerdict.DROPPED
 
         // A failed vault write must never be reported as an accepted bundle.
@@ -123,7 +134,11 @@ class TriPoolRouter(
                     // A real MAC replaces the old random tag. A beacon that cannot be
                     // authenticated with a known group key must never be rendered as an alert.
                     val beaconKeys = groupKeyProvider()
-                    if (beaconKeys.none { key -> EmergencyBeaconAuth.verify(key, emEnv) }) return
+                    val groupAuthenticated = beaconKeys.any { key -> EmergencyBeaconAuth.verify(key, emEnv) }
+                    val identityAuthenticated = trustedSigners().any { pub ->
+                        EmergencyBeaconAuth.verifyIdentitySignature(emEnv, pub)
+                    }
+                    if (!groupAuthenticated && !identityAuthenticated) return
 
                     val content = String(emEnv.ciphertext, Charsets.UTF_8).trim()
                     if (content.isNotEmpty()) {

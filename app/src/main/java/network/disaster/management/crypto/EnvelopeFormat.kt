@@ -162,13 +162,14 @@ object EnvelopeFormat {
         val ephemeralX25519Pub: ByteArray,   // 32 bytes
         val nonce: ByteArray,                // 8 bytes
         val ciphertext: ByteArray,
-        val poly1305Tag: ByteArray           // 16 bytes
+        val poly1305Tag: ByteArray,          // 16-byte HMAC (group-key trust)
+        val signature: ByteArray = ByteArray(64) // Ed25519 device-identity signature (trust anchor)
     )
 
     fun serializeEmergency(env: EmergencyEnvelope): ByteArray {
         require(env.ciphertext.size <= 65535) { "Emergency ciphertext exceeds maximum size (65535 bytes)" }
         // Header: 1B magic + 1B proto + 1B flags + 1B hopLimit + 4B ttl + 8B bundleId + 32B x25519 + 8B nonce + 2B cipherLen + cipher + 16B tag
-        val total = 4 + 4 + 8 + 32 + 8 + 2 + env.ciphertext.size + 16
+        val total = 4 + 4 + 8 + 32 + 8 + 2 + env.ciphertext.size + 16 + 64
         val buffer = ByteBuffer.allocate(total).order(ByteOrder.BIG_ENDIAN)
         buffer.put(0xD7.toByte())
         buffer.put(PROTO_VERSION_EMERGENCY)
@@ -181,12 +182,13 @@ object EnvelopeFormat {
         buffer.putShort(env.ciphertext.size.toShort())
         buffer.put(env.ciphertext)
         buffer.put(env.poly1305Tag)
+        buffer.put(env.signature.copyOf(64))
         return buffer.array()
     }
 
     fun deserializeEmergency(raw: ByteArray): EmergencyEnvelope? {
-        // Minimum valid frame: 4 + 4 + 8 + 32 + 8 + 2 + ciphertext + 16 = 74 bytes.
-        if (raw.size < 74) return null
+        // Minimum valid frame: 4 + 4 + 8 + 32 + 8 + 2 + ciphertext + 16 + 64 = 138 bytes.
+        if (raw.size < 138) return null
         return try {
             val buffer = ByteBuffer.wrap(raw).order(ByteOrder.BIG_ENDIAN)
             val magic = buffer.get()
@@ -200,10 +202,11 @@ object EnvelopeFormat {
             val x25519 = ByteArray(32).also { buffer.get(it) }
             val nonce = ByteArray(8).also { buffer.get(it) }
             val cipherLen = buffer.short.toInt() and 0xFFFF
-            if (buffer.remaining() < cipherLen + 16) return null
+            if (buffer.remaining() < cipherLen + 16 + 64) return null
             val ciphertext = ByteArray(cipherLen).also { buffer.get(it) }
             val tag = ByteArray(16).also { buffer.get(it) }
-            EmergencyEnvelope(hopLimit, ttl, bundleId, x25519, nonce, ciphertext, tag)
+            val signature = ByteArray(64).also { buffer.get(it) }
+            EmergencyEnvelope(hopLimit, ttl, bundleId, x25519, nonce, ciphertext, tag, signature)
         } catch (_: Exception) {
             null
         }

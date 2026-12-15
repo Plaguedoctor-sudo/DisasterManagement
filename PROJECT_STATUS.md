@@ -25,7 +25,15 @@ Verified by reading the code and by JVM tests — **not** by device-level functi
 - R8-enabled release builds with external signing secrets; v2/v3 signatures verified locally
   with a temporary test keystore. No APK is shipped in this repository.
 
-**Test status:** `./gradlew clean testReleaseUnitTest assembleDebug` → **104 tests, 0 failures**.
+Also present but **not wired into shipped traffic**: a hybrid peer key-agreement module with
+Ed25519 identities, transcript-bound X25519 + ML-KEM-768 and HKDF (`PeerKeyAgreement`). Emergency
+beacons now carry an Ed25519 identity signature with a trust anchor; TTL/replay validation is wired
+into production ingress; transport reporting distinguishes "attempted" from "delivered"; an
+instrumented smoke-test skeleton exists under `app/src/androidTest`. Version is `1.3.0-dev`
+(versionCode 4).
+
+**Test status:** `./gradlew clean testReleaseUnitTest assembleDebug assembleDebugAndroidTest` →
+**111 unit tests, 0 failures**; instrumented tests compile but were not executed here.
 
 ---
 
@@ -53,7 +61,12 @@ Verified by reading the code and by JVM tests — **not** by device-level functi
 
 ## 3. Remaining work requiring a decision
 
-- Wire a real hybrid handshake: key ownership, QR provisioning and envelope carriage must be designed.
+- Wire the existing `PeerKeyAgreement` module into QR pairing: identity bundle exchange, initiation,
+  acceptance and per-peer key storage. A protocol module alone does not protect traffic.
+- Implement delivery acknowledgements and retry; the current report says "delivery unconfirmed".
+- Obtain an independent security review and a clinical review of the offline medical text.
+- Run two-device field trials (no second handset was available here). Publish a signed release only
+  with the project owner's keystore.
 - Provide a TPI UI flow (officer roster + two endorsements) if the one-tap purge should be gated.
 - Decide whether to wire DEFCON escalation, TTL enforcement, stealth/LPI and simulation features —
   or remove them and their tests.

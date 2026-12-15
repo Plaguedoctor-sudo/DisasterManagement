@@ -81,6 +81,15 @@ class ProofOfWorkTest {
     }
 
     @Test
+    fun testExpiredPacketIsDroppedByTtlValidator() {
+        val rejecting = TriPoolRouter(Vault(true), ByteArray(16), ttlValidator = { _, _ -> false })
+        val accepting = TriPoolRouter(Vault(true), ByteArray(16), ttlValidator = { _, _ -> true })
+        val raw = EnvelopeFormat.serializeTier1(powEnvelope(2))
+        org.junit.Assert.assertEquals(TriPoolRouter.RouteVerdict.DROPPED, rejecting.processIngressPacket(raw))
+        org.junit.Assert.assertEquals(TriPoolRouter.RouteVerdict.ACCEPTED_POOL_B, accepting.processIngressPacket(raw))
+    }
+
+    @Test
     fun testFailedEmergencyVaultWriteIsNotReportedAsAccepted() {
         val key = ByteArray(32) { 0x13 }
         val unsigned = EnvelopeFormat.EmergencyEnvelope(

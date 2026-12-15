@@ -175,10 +175,10 @@ class CoreFeasibilityTest {
             nonce = ByteArray(8), ciphertext = ByteArray(10), poly1305Tag = ByteArray(16)
         )
         val frame = EnvelopeFormat.serializeEmergency(minimal)
-        assertEquals(84, frame.size)
+        assertEquals(148, frame.size)
         assertNotNull(EnvelopeFormat.deserializeEmergency(frame))
-        assertNull("A 73-byte frame is below the 74-byte minimum",
-            EnvelopeFormat.deserializeEmergency(frame.copyOf(73)))
+        assertNull("A truncated frame must be rejected",
+            EnvelopeFormat.deserializeEmergency(frame.copyOf(137)))
 
         val before = EnvelopeFormat.Tier1Envelope(
             hopLimit = 7.toByte(), creationEpoch = 1L, ttlExpiry = 2L,

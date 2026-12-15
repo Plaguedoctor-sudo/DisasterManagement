@@ -91,6 +91,42 @@ class EmergencyRoutingTest {
     }
 
     @Test
+    fun testSignedBeaconIsAcceptedOnlyFromTrustedIdentity() {
+        fun keypair(): Pair<ByteArray, ByteArray> {
+            val gen = org.bouncycastle.crypto.generators.Ed25519KeyPairGenerator()
+            gen.init(org.bouncycastle.crypto.params.Ed25519KeyGenerationParameters(secureRandom))
+            val pair = gen.generateKeyPair()
+            return Pair(
+                (pair.private as org.bouncycastle.crypto.params.Ed25519PrivateKeyParameters).encoded,
+                (pair.public as org.bouncycastle.crypto.params.Ed25519PublicKeyParameters).encoded
+            )
+        }
+
+        val (trustedPriv, trustedPub) = keypair()
+        val (_, strangerPub) = keypair()
+        val base = EnvelopeFormat.EmergencyEnvelope(
+            hopLimit = 15.toByte(), ttlExpirySeconds = 3600,
+            shortBundleId = ByteArray(8) { 0x09 }, ephemeralX25519Pub = ByteArray(32),
+            nonce = ByteArray(8), ciphertext = "SOS: collapsed roof".toByteArray(Charsets.UTF_8),
+            poly1305Tag = ByteArray(16)
+        )
+        val signed = base.copy(signature = EmergencyBeaconAuth.signWithIdentity(base, trustedPriv))
+        val packet = EnvelopeFormat.serializeEmergency(signed)
+
+        val trusted = mutableListOf<network.disaster.management.model.FeedMessage>()
+        val trustedRouter = TriPoolRouter(FakeVault(), ByteArray(16),
+            messageSink = { trusted.add(it) }, trustedSigners = { listOf(trustedPub) })
+        trustedRouter.processIngressPacket(packet)
+        org.junit.Assert.assertEquals(1, trusted.size)
+
+        val untrusted = mutableListOf<network.disaster.management.model.FeedMessage>()
+        val untrustedRouter = TriPoolRouter(FakeVault(), ByteArray(16),
+            messageSink = { untrusted.add(it) }, trustedSigners = { listOf(strangerPub) })
+        untrustedRouter.processIngressPacket(packet)
+        assertTrue("A beacon from an untrusted identity must be dropped", untrusted.isEmpty())
+    }
+
+    @Test
     fun testAuthenticBeaconReachesFeed() {
         val key = ByteArray(32) { 0x07 }
         val signed = beacon(key, "DISTRESS: need evacuation", ByteArray(16))

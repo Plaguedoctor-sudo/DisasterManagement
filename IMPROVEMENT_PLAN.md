@@ -481,7 +481,15 @@ overstated hardcoded strings in layouts/Kotlin: "Zero-RF Air-Gapped Optical Data
 Attestation", "AUDIT AIR-GAP INTEGRITY", "HARDWARE SECURITY AUDIT", "FIPS 140-3 KAT FAILURE",
 and the advisor's "100% ... AI" claim. Static guards now prevent their return.
 
-After these fixes: `./gradlew testReleaseUnitTest assembleDebug` → **104 tests, 0 failures**.
+**Protocol/runtime follow-up:** added `PeerKeyAgreement` (Ed25519 identities, ephemeral X25519 +
+ML-KEM-768, HKDF, transcript signatures) with happy-path and tamper tests; signature-based SOS
+beacons with a device-identity trust anchor; consensus TTL/replay validation wired in production;
+honest delivery-attempt reporting; an instrumented-test skeleton; and version bump to 1.3.0-dev.
+The handshake is still **not wired into QR pairing**, there are still no delivery ACKs/retries, and
+independent security/clinical review plus two-device field trials cannot be performed here.
+
+After these fixes: `./gradlew clean testReleaseUnitTest assembleDebug assembleDebugAndroidTest` →
+**112 unit tests, 0 failures**; instrumented tests compile.
 
 ---
 

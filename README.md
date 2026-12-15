@@ -41,6 +41,16 @@ Verified by reading the code and by JVM unit tests — **not** by running on a d
   on-device behavior is **unverified** in this environment.
 - **FIPS 203 ML-KEM-768 primitives** exist in `HybridEngine` (BouncyCastle 1.81) with round-trip
   and tamper-rejection tests. **They are not wired into shipped traffic.**
+- **A hybrid peer key-agreement protocol** (`PeerKeyAgreement`) exists with Ed25519 device identities,
+  ephemeral X25519 + ML-KEM-768, HKDF derivation and full transcript signatures; both peers derive
+  the same key in tests and tampering is rejected. **It is a primitive, not wired into the QR pairing UI.**
+- **Signature-based SOS beacons** now carry an Ed25519 device-identity signature in addition to the
+  group-key HMAC. Receivers accept a beacon only if the signature comes from a trusted identity or the
+  HMAC from a paired group key. The identity is software-generated in app-private storage, not Keystore-bound.
+- **Consensus TTL and bounded replay checks** are now wired in production ingress; expired packets are
+  dropped in tests.
+- **Transport reporting is honest:** the app reports which transports were attempted and how many live
+  peers existed, explicitly labelled "delivery unconfirmed". There are still no delivery receipts.
 - **Deterministic START triage rules** (respiration / perfusion / mental status / ambulatory),
   with golden-vector tests. No model, no inference, no SALT implementation.
 - **99 JVM unit tests pass**; `assembleDebug` builds, including the native JNI library.
@@ -80,8 +90,12 @@ Verified by reading the code and by JVM unit tests — **not** by running on a d
 
 ## Remaining known gaps
 
-- The ML-KEM/X25519 handshake is not wired into traffic. Doing it properly needs a key-distribution
-  design: who holds private keys, how they are provisioned, and how ciphertext travels in envelopes.
+- The ML-KEM/X25519 handshake is not wired into traffic. The protocol module exists, but the
+  QR-pairing UI does not yet exchange identity bundles or acceptances, so shipped traffic still uses
+  per-install group keys.
+- There are no delivery acknowledgements or retry logic. Failures are reported as "unconfirmed", not
+  resolved. Two-device field trials, independent security review and clinical review of the medical
+  text have not been performed and cannot be performed from this environment.
 - TPI has no roster-provisioning UI and no endorsement-capture flow.
 - Wi-Fi/BLE/audio/camera/Keystore behavior has no instrumented or device-based tests.
 - R8 keep-rules are verified for a single local build only; dependency upgrades may break them.

@@ -63,7 +63,15 @@ class OpticalFountainActivity : AppCompatActivity() {
         setContentView(R.layout.activity_optical_fountain)
 
         shredder = LowWearCryptoShredder(this)
-        router = TriPoolRouter(shredder, localRecipientTag)
+        router = TriPoolRouter(
+            shredder, localRecipientTag,
+            ttlValidator = { created, expiry ->
+                network.disaster.management.routing.TimeConsensusManager.shared.isPacketWithinTtl(created, expiry)
+            },
+            trustedSigners = {
+                listOf(network.disaster.management.security.DeviceIdentityManager.getOrCreate(this).publicKey)
+            }
+        )
 
         val btnBack = findViewById<ImageButton>(R.id.btnBackOptical)
         btnBack.setOnClickListener { finish() }

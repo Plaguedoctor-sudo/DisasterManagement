@@ -2,6 +2,9 @@ package network.disaster.management.crypto
 
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import org.bouncycastle.crypto.params.Ed25519PrivateKeyParameters
+import org.bouncycastle.crypto.params.Ed25519PublicKeyParameters
+import org.bouncycastle.crypto.signers.Ed25519Signer
 import java.security.MessageDigest
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
@@ -24,7 +27,7 @@ object EmergencyBeaconAuth {
     private const val MAC_ALGORITHM = "HmacSHA256"
     private val DOMAIN = "DISASTER-EMERGENCY-BEACON-V1".toByteArray(Charsets.UTF_8)
 
-    private fun canonicalMessage(env: EnvelopeFormat.EmergencyEnvelope): ByteArray {
+    fun canonicalMessage(env: EnvelopeFormat.EmergencyEnvelope): ByteArray {
         val cipher = env.ciphertext
         val buffer = ByteBuffer.allocate(DOMAIN.size + 1 + 4 + 8 + 32 + 8 + 2 + cipher.size)
             .order(ByteOrder.BIG_ENDIAN)
@@ -49,5 +52,28 @@ object EmergencyBeaconAuth {
     fun verify(key: ByteArray, env: EnvelopeFormat.EmergencyEnvelope): Boolean {
         if (env.poly1305Tag.size != TAG_LENGTH) return false
         return MessageDigest.isEqual(computeTag(key, env), env.poly1305Tag)
+    }
+
+    /** Ed25519 signature over the canonical beacon bytes, bound to a device identity key. */
+    fun signWithIdentity(env: EnvelopeFormat.EmergencyEnvelope, privateKey: ByteArray): ByteArray {
+        val payload = canonicalMessage(env)
+        val signer = Ed25519Signer()
+        signer.init(true, Ed25519PrivateKeyParameters(privateKey, 0))
+        signer.update(payload, 0, payload.size)
+        return signer.generateSignature()
+    }
+
+    /** Verifies a signed beacon against a trusted identity public key. */
+    fun verifyIdentitySignature(env: EnvelopeFormat.EmergencyEnvelope, publicKey: ByteArray): Boolean {
+        if (env.signature.size != 64) return false
+        val payload = canonicalMessage(env)
+        return try {
+            val verifier = Ed25519Signer()
+            verifier.init(false, Ed25519PublicKeyParameters(publicKey, 0))
+            verifier.update(payload, 0, payload.size)
+            verifier.verifySignature(env.signature)
+        } catch (_: Exception) {
+            false
+        }
     }
 }

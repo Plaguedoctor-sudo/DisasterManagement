@@ -126,6 +126,21 @@ class DocumentationClaimsTest {
     }
 
     @Test
+    fun testProtocolAndVersionClaimsMatchCode() {
+        val protocol = source("app/src/main/java/network/disaster/management/crypto/PeerKeyAgreement.kt")
+        assertTrue("Protocol must bind the full transcript",
+            protocol.contains("transcript") && protocol.contains("Ed25519Signer") &&
+                protocol.contains("MLKEM") && protocol.contains("X25519"))
+        val readme = source("README.md")
+        assertTrue("README must disclose unconfirmed delivery",
+            readme.contains("delivery unconfirmed"))
+        assertTrue("README must disclose unwired pairing",
+            readme.contains("not wired into the QR pairing UI"))
+        val gradle = source("app/build.gradle.kts")
+        assertTrue("Version must be bumped", gradle.contains("versionCode = 4"))
+    }
+
+    @Test
     fun testWiringFixesArePresent() {
         val chat = source("app/src/main/java/network/disaster/management/ui/GroupChatActivity.kt")
         assertTrue("Group UI must not claim a Kyber/X25519 handshake",
