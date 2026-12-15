@@ -1195,39 +1195,8 @@
                         android:textColor="#FFFFFF" />
                 </LinearLayout>
 
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Network Connectivity Policy"
-                    android:textColor="#FFFFFF"
-                    android:textSize="15sp"
-                    android:textStyle="bold"
-                    android:layout_marginBottom="10dp" />
-
-                <RadioGroup
-                    android:id="@+id/rgPolicy"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:background="#161616"
-                    android:padding="12dp"
-                    android:layout_marginBottom="16dp">
-
-                    <RadioButton
-                        android:id="@+id/rbAirgap"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="Local-Only Policy (Battery Saver)"
-                        android:textColor="#CCCCCC"
-                        android:checked="true" />
-
-                    <RadioButton
-                        android:id="@+id/rbOpportunistic"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:text="WAN Egress — not implemented"
-                        android:textColor="#808080"
-                        android:enabled="false" />
-                </RadioGroup>
+                <!-- Removed the decorative policy radio group: no code ever read its
+                     state, so presenting it as a working control was misleading. -->
 
                 <!-- Storage Pool Quotas Card -->
                 <com.google.android.material.card.MaterialCardView

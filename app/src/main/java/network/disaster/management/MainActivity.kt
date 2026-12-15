@@ -1559,15 +1559,29 @@ class MainActivity : AppCompatActivity() {
                 timestamp = System.currentTimeMillis(),
                 isEmergency = true
             )
-            shredder.insertMessage(msg)
+            val storedLocally = shredder.insertMessage(msg)
 
-            // Transmit near-ultrasound acoustic burst (18.5kHz - 19.5kHz)
-            acousticModem.transmitEmergencyBurst(serialized.take(32).toByteArray())
+            // Transmit near-ultrasound acoustic burst. A device with no 44.1kHz
+            // output must not abort the rest of the distress flow.
+            var acousticSent = false
+            try {
+                acousticModem.transmitEmergencyBurst(serialized.take(32).toByteArray())
+                acousticSent = true
+            } catch (e: Exception) {
+                android.util.Log.w("MainActivity", "Acoustic burst unavailable: ${e.message}")
+            }
 
             withContext(Dispatchers.Main) {
+                val verdictText = if (verdict == TriPoolRouter.RouteVerdict.DROPPED) {
+                    "local vault rejected the packet"
+                } else {
+                    "local vault accepted ($verdict)"
+                }
+                val acousticText = if (acousticSent) " + acoustic" else " (acoustic unavailable)"
+                val storageText = if (storedLocally) "" else " — WARNING: local feed write failed"
                 Toast.makeText(
                     this@MainActivity,
-                    "Distress Alert Broadcasted ($coordStr) via Wi-Fi, BLE & Ultrasonic ($verdict)",
+                    "Distress transmitted via mesh$acousticText [$coordStr] — $verdictText$storageText",
                     Toast.LENGTH_LONG
                 ).show()
                 loadBroadcastMessages()
@@ -1995,8 +2009,13 @@ class MainActivity : AppCompatActivity() {
         }
 
         swMic.setOnCheckedChangeListener { _, isChecked ->
+            getSharedPreferences("disaster_settings", android.content.Context.MODE_PRIVATE)
+                .edit().putBoolean("acoustic_enabled", isChecked).apply()
             if (isChecked) {
                 ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECORD_AUDIO), 102)
+            } else {
+                acousticModem.stopAcousticListener()
+                Toast.makeText(this, "Acoustic receiver disabled", Toast.LENGTH_SHORT).show()
             }
         }
 
@@ -2004,6 +2023,10 @@ class MainActivity : AppCompatActivity() {
             if (isChecked) {
                 ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.CAMERA), 103)
                 startActivity(Intent(this, network.disaster.management.ui.OpticalFountainActivity::class.java))
+            } else {
+                // The camera receiver lives in OpticalFountainActivity; switching this
+                // off here cannot stop it remotely. Say so instead of pretending it did.
+                Toast.makeText(this, "Optical receiver is stopped in the Optical Fountain screen", Toast.LENGTH_SHORT).show()
             }
         }
 

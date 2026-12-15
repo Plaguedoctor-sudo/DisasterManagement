@@ -442,7 +442,34 @@ After these fixes: `./gradlew testReleaseUnitTest assembleDebug` → **103 tests
 
 ---
 
-## 9. Review coverage / closing note
+## 9. Wiring audit (2026-12-15)
+
+A full audit of production call sites, UI handlers and documentation claims found:
+
+**Fixed in this pass:** the group chat header claimed "Kyber768/X25519" despite reserved filler fields;
+distress alerts ignored `processIngressPacket`/`insertMessage` results and showed unconditional success;
+an unsupported acoustic transmitter could abort the distress coroutine; the microphone switch had no "off"
+behavior (now persisted to `disaster_settings/acoustic_enabled` and honoured by the foreground service);
+the camera switch's "off" branch pretended to stop a receiver it cannot reach; a decorative, unwired
+"Network Connectivity Policy" radio group was removed. Added static wiring guards.
+
+**Still unwired / documentation-only (do not treat as capabilities):**
+- ML-KEM/X25519/HKDF methods are test-only; `ephemeralX25519Pub`/`mlKemCiphertext` remain reserved filler.
+- DEFCON escalation (`engageCitadelDefense`) has no caller, so Citadel lockdown is unreachable.
+- TPI-gated purge and the officer roster have no UI; the main Panic button remains one-tap.
+- `SurvivorSimulationEngine`, `setStealthMode`, `burstTransmit`, `isPacketWithinTtl`,
+  `haversineDistanceMeters` geographic prioritization, `verifyAuditChainIntegrity`, START rule API,
+  tactical bearing/grid helpers and `Base32Codec` have no production callers.
+- Ambush-lure detection is always called with an empty threat list; `getDetectedAmbushTraps` is unused.
+- Air-gap "attestation" is one permission check plus static strings, not a real audit.
+- `QrScannerActivity` camera flow was not exercised on device (USB disconnected); remaining UI checks
+  (media share, group create, STOP/relaunch) also remain open.
+
+After these fixes: `./gradlew testReleaseUnitTest assembleDebug` → **104 tests, 0 failures**.
+
+---
+
+## 10. Review coverage / closing note
 
 All four code reviews are complete and their findings are incorporated above: crypto + native, transports,
 build/tests/manifest, and UI/data/AI/routing/storage. The `FipsCryptographicSelfTest.kt:98` hardcoded vector is

@@ -108,7 +108,7 @@ class GroupChatActivity : AppCompatActivity() {
         tvGroupDesc.text = if (currentGroup?.isBroadcast == true) {
             "Open Civilian Broadcast Channel"
         } else {
-            "Encrypted Mesh Channel • Kyber768/X25519"
+            "Encrypted Mesh Channel • ChaCha20-Poly1305 (QR-shared group key)"
         }
 
         btnBack.setOnClickListener { finish() }

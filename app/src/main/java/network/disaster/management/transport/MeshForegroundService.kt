@@ -85,10 +85,12 @@ class MeshForegroundService : Service() {
         startAllTransceivers()
 
         // Acoustic listener only when the user actually granted RECORD_AUDIO.
+        val acousticEnabled = getSharedPreferences("disaster_settings", MODE_PRIVATE)
+            .getBoolean("acoustic_enabled", true)
         val hasRecordAudio = androidx.core.content.ContextCompat.checkSelfPermission(
             this, android.Manifest.permission.RECORD_AUDIO
         ) == android.content.pm.PackageManager.PERMISSION_GRANTED
-        if (hasRecordAudio) try {
+        if (acousticEnabled && hasRecordAudio) try {
             acousticModem.startAcousticListener { distressBytes ->
                 scope.launch(Dispatchers.IO) {
                     val hexTag = distressBytes.joinToString("") { "%02X".format(it) }

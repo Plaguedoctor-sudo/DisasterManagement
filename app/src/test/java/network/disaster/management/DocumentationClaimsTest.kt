@@ -107,6 +107,28 @@ class DocumentationClaimsTest {
     }
 
     @Test
+    fun testWiringFixesArePresent() {
+        val chat = source("app/src/main/java/network/disaster/management/ui/GroupChatActivity.kt")
+        assertTrue("Group UI must not claim a Kyber/X25519 handshake",
+            !chat.contains("Kyber768/X25519"))
+
+        val main = source("app/src/main/java/network/disaster/management/MainActivity.kt")
+        assertTrue("Distress toast must disclose a failed local write",
+            main.contains("WARNING: local feed write failed"))
+        assertTrue("Acoustic transmission must not abort the distress path",
+            main.contains("Acoustic burst unavailable"))
+        assertTrue("Microphone switch must persist its state",
+            main.contains("acoustic_enabled"))
+
+        val service = source("app/src/main/java/network/disaster/management/transport/MeshForegroundService.kt")
+        assertTrue("Foreground service must honour the acoustic switch",
+            service.contains("acoustic_enabled"))
+
+        assertTrue("Decorative policy radios must be removed",
+            !source("app/src/main/res/layout/activity_main.xml").contains("rgPolicy"))
+    }
+
+    @Test
     fun testReleaseBuildUsesR8AndEnforcesCitadelReadOnly() {
         val gradle = source("app/build.gradle.kts")
         assertTrue("Release minification must be enabled", gradle.contains("isMinifyEnabled = true"))
