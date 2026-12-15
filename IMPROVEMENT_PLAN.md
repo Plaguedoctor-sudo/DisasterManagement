@@ -465,6 +465,12 @@ the camera switch's "off" branch pretended to stop a receiver it cannot reach; a
 - `QrScannerActivity` camera flow was not exercised on device (USB disconnected); remaining UI checks
   (media share, group create, STOP/relaunch) also remain open.
 
+A follow-up honesty pass rewrote `PROJECT_STATUS.md` into an accurate status document and removed
+overstated hardcoded strings in layouts/Kotlin: "Zero-RF Air-Gapped Optical Data Transfer",
+"Air-Gapped Media & File Broadcaster", "STRICT AIR-GAP & DATA SOVEREIGNTY", "Verify Air-Gap
+Attestation", "AUDIT AIR-GAP INTEGRITY", "HARDWARE SECURITY AUDIT", "FIPS 140-3 KAT FAILURE",
+and the advisor's "100% ... AI" claim. Static guards now prevent their return.
+
 After these fixes: `./gradlew testReleaseUnitTest assembleDebug` → **104 tests, 0 failures**.
 
 ---

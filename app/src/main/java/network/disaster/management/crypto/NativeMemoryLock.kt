@@ -87,7 +87,7 @@ class NativeMemoryLock {
                 return
             } catch (_: UnsatisfiedLinkError) {}
         }
-        // JVM Fallback 3-Pass Zeroization (DoD 5220.22-M / FIPS 140-3 Area 7)
+        // JVM fallback: random fill, invert, zero. Not a certified wipe standard.
         java.security.SecureRandom().nextBytes(buffer) // Pass 1: Random
         for (i in buffer.indices) buffer[i] = (buffer[i].toInt().inv()).toByte() // Pass 2: Invert
         buffer.fill(0) // Pass 3: Zeroize

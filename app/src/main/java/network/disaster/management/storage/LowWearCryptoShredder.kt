@@ -157,7 +157,10 @@ class LowWearCryptoShredder(private val appContext: Context) : SQLiteOpenHelper(
 
     override fun getGroupIds(): List<String> = getAllGroups().map { it.id }
 
-    /** DEFCON 1 read-only enclave: the flag is now actually enforced on vault writes. */
+    /**
+     * Enforces the DEFCON 1 read-only flag on vault writes. The flag is never set in
+     * production (engageCitadelDefense has no caller), so this is currently inert.
+     */
     private fun requireWritable() {
         if (network.disaster.management.security.CitadelDefenseManager.citadelState.value.isReadOnlyEnclave) {
             throw IllegalStateException("DEFCON 1 read-only enclave: vault writes are blocked")

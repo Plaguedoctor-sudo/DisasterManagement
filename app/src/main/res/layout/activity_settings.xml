@@ -178,11 +178,11 @@
                 android:textColor="#FFFFFF" />
         </LinearLayout>
 
-        <!-- STRICT AIR-GAP ENFORCEMENT & DATA SOVEREIGNTY -->
+        <!-- LOCAL DATA & AIR-GAP ASSESSMENT (no enforcement) -->
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="STRICT AIR-GAP &amp; DATA SOVEREIGNTY"
+            android:text="LOCAL DATA &amp; AIR-GAP ASSESSMENT"
             android:textColor="#00FF66"
             android:textSize="12sp"
             android:textStyle="bold"
@@ -235,7 +235,7 @@
                 android:id="@+id/btnAuditAirGapIntegrity"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Verify Air-Gap Attestation"
+                android:text="Check WAN Capability"
                 android:backgroundTint="#065F46"
                 android:textColor="#ECFDF5" />
         </LinearLayout>

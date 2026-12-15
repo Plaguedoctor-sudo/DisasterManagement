@@ -9,9 +9,9 @@ import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
 /**
- * FIPS 140-3 & NIST SP 800-140D Power-On Known Answer Self-Tests (KAT) (Blueprint Section 14.A).
- * Validates cryptographic primitives (SHA-256, HMAC-SHA256, AES-256-GCM, Scrypt KDF, and CRNG)
- * against authoritative standard test vectors on system startup.
+ * Local known-answer self-tests on startup. These check a few primitives against
+ * published vectors; they are NOT FIPS 140-3 validation or certification, and they
+ * do not cover every primitive the app uses. Failure aborts startup.
  */
 object FipsCryptographicSelfTest {
 
@@ -21,27 +21,27 @@ object FipsCryptographicSelfTest {
     fun runPowerOnSelfTest(): Boolean {
         // 1. SHA-256 Known Answer Test (FIPS 180-4)
         if (!verifySha256Kat()) {
-            throw CryptographicContainmentException("FIPS 140-3 KAT FAILURE: SHA-256 test vector mismatch")
+            throw CryptographicContainmentException("KNOWN-ANSWER SELF-TEST FAILURE: SHA-256 test vector mismatch")
         }
 
         // 2. HMAC-SHA256 Known Answer Test (RFC 4231 Test Case 2)
         if (!verifyHmacSha256Kat()) {
-            throw CryptographicContainmentException("FIPS 140-3 KAT FAILURE: HMAC-SHA256 test vector mismatch")
+            throw CryptographicContainmentException("KNOWN-ANSWER SELF-TEST FAILURE: HMAC-SHA256 test vector mismatch")
         }
 
         // 3. AES-256-GCM Known Answer Test (NIST SP 800-38D)
         if (!verifyAes256GcmKat()) {
-            throw CryptographicContainmentException("FIPS 140-3 KAT FAILURE: AES-256-GCM test vector mismatch")
+            throw CryptographicContainmentException("KNOWN-ANSWER SELF-TEST FAILURE: AES-256-GCM test vector mismatch")
         }
 
         // 4. Scrypt KDF Known Answer Test (RFC 7914 Test Case 3)
         if (!verifyScryptKdfKat()) {
-            throw CryptographicContainmentException("FIPS 140-3 KAT FAILURE: Scrypt KDF test vector mismatch")
+            throw CryptographicContainmentException("KNOWN-ANSWER SELF-TEST FAILURE: Scrypt KDF test vector mismatch")
         }
 
         // 5. Continuous Random Number Generator (CRNG) Health Test (NIST SP 800-90B)
         if (!verifyCrngHealth()) {
-            throw CryptographicContainmentException("FIPS 140-3 CRNG FAILURE: Entropy degradation / stuck-bit detected")
+            throw CryptographicContainmentException("LOCAL RNG HEALTH TEST FAILURE: stuck-bit detected")
         }
 
         return true

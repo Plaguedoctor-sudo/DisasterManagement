@@ -928,7 +928,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Air-Gapped Media &amp; File Broadcaster"
+                    android:text="Local Mesh Media &amp; File Broadcaster"
                     android:textColor="#FFFFFF"
                     android:textSize="16sp"
                     android:textStyle="bold" />
@@ -1352,7 +1352,7 @@
                                 android:id="@+id/tvCloudUplinkBadge"
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:text="AIR-GAP CHECKING"
+                                android:text="AIR-GAP STATUS"
                                 android:background="#064E3B"
                                 android:textColor="#A7F3D0"
                                 android:textSize="10sp"
@@ -1365,7 +1365,7 @@
                             android:id="@+id/tvCloudProjectInfo"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Environment: Strictly Local • Zero WAN / Cloud Egress Enforced"
+                            android:text="Environment: checking WAN capability..."
                             android:textColor="#94A3B8"
                             android:textSize="11sp" />
 
@@ -1373,7 +1373,7 @@
                             android:id="@+id/tvCloudSyncStatus"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="All distress triage, survival intelligence, and vaults execute 100% locally."
+                            android:text="Triage and vaults run locally; air gap is not enforced."
                             android:textColor="#00FF66"
                             android:textSize="11sp"
                             android:layout_marginTop="2dp"
@@ -1383,7 +1383,7 @@
                             android:id="@+id/btnAuditAirGap"
                             android:layout_width="match_parent"
                             android:layout_height="38dp"
-                            android:text="🔒 AUDIT AIR-GAP INTEGRITY"
+                            android:text="🔒 CHECK AIR-GAP STATUS"
                             android:backgroundTint="#065F46"
                             android:textColor="#ECFDF5"
                             android:textSize="11sp"
@@ -1657,7 +1657,7 @@
                     android:id="@+id/btnOpenCloudSettings"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="⚙️ VIEW AIR-GAP &amp; HARDWARE SECURITY AUDIT"
+                    android:text="⚙️ VIEW LOCAL SECURITY SETTINGS"
                     android:backgroundTint="#1F2937"
                     android:textColor="#9CA3AF"
                     android:textSize="11sp" />

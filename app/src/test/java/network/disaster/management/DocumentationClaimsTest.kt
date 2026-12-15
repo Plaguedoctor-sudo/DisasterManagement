@@ -42,7 +42,9 @@ class DocumentationClaimsTest {
         assertTrue(shredder.contains("POOL_C_LIMIT_BYTES = 200L * 1024L * 1024L"))
 
         val status = source("PROJECT_STATUS.md")
-        assertTrue(status.contains("50 MB") && status.contains("250 MB") && status.contains("200 MB"))
+        assertTrue("Documented pool limits must match code",
+            status.contains("50/250/200 MB") ||
+                (status.contains("50 MB") && status.contains("250 MB") && status.contains("200 MB")))
     }
 
     @Test
@@ -68,8 +70,25 @@ class DocumentationClaimsTest {
             readme.contains("Do not rely on it to keep anyone alive"))
         assertTrue("README must state what does not work",
             readme.contains("What does NOT work / was not true"))
-        assertTrue("PROJECT_STATUS must carry the status correction",
-            status.contains("Status correction"))
+        assertTrue("PROJECT_STATUS must be an honest rewrite",
+            status.contains("Honest Project Status") && status.contains("What the old document claimed"))
+
+        val allLayouts = File(repoRoot, "app/src/main/res/layout").walkTopDown()
+            .filter { it.isFile && it.extension == "xml" }
+            .joinToString("\n") { it.readText() }
+        for (stale in listOf(
+            "Zero-RF Air-Gapped", "Air-Gapped Media", "STRICT AIR-GAP &amp; DATA SOVEREIGNTY",
+            "Verify Air-Gap Attestation", "AUDIT AIR-GAP INTEGRITY", "HARDWARE SECURITY AUDIT",
+            "Zero WAN / Cloud Egress Enforced"
+        )) {
+            assertTrue("Stale overstated layout string still present: $stale", !allLayouts.contains(stale))
+        }
+
+        val selfTest = source("app/src/main/java/network/disaster/management/crypto/FipsCryptographicSelfTest.kt")
+        assertTrue("Self-tests must not claim FIPS 140-3 validation",
+            !selfTest.contains("FIPS 140-3 KAT FAILURE"))
+        val advisor = source("app/src/main/java/network/disaster/management/localai/OnDeviceTacticalAdvisor.kt")
+        assertTrue("Advisor must not claim to be an AI", !advisor.contains("100% Strictly On-Device"))
         assertTrue("README must not advertise a peeling decoder as implemented",
             !readme.contains("reconstructed via CameraX peeling decoder"))
     }

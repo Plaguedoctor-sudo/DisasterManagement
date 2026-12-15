@@ -41,7 +41,7 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Zero-RF Air-Gapped Optical Data Transfer"
+                android:text="Camera-to-Screen Optical QR Transfer (no RF on this path)"
                 android:textColor="#00FF66"
                 android:textSize="11sp" />
         </LinearLayout>

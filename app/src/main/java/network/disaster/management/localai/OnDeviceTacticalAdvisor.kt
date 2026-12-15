@@ -9,10 +9,9 @@ import java.util.Locale
 import kotlin.math.*
 
 /**
- * 100% Strictly On-Device Tactical Disaster Management & Emergency AI Advisor.
- * Operates under strict air-gap constraints: ZERO external internet connections,
- * ZERO cloud dependencies, and ZERO remote telemetry. All heuristics, triage logic,
- * and survival intelligence execute entirely in local device RAM.
+ * On-device deterministic triage rules and offline field manuals. There is no model
+ * inference and no "AI". The module makes no network calls itself, but the app as a
+ * whole is not air-gapped. All processing is local.
  */
 class OnDeviceTacticalAdvisor {
 
@@ -226,7 +225,7 @@ class OnDeviceTacticalAdvisor {
             append("========================================================\n")
             append("🛡️ ON-DEVICE CIVIL DEFENSE SITREP (LOCAL DATA ONLY)\n")
             append("Timestamp: $dateStr\n")
-            append("Operating Environment: Strictly Local / Zero Cloud Egress\n")
+            append("Operating Environment: local rules only; app-wide air gap not verified\n")
             append("========================================================\n\n")
 
             append("1. OPERATIONAL FORCE & MESH READINESS:\n")
@@ -259,7 +258,7 @@ class OnDeviceTacticalAdvisor {
             append("• Direct available search & rescue personnel toward verified RED distress beacons.\n")
             append("• Maintain radio silence / duty-cycled BLE to preserve battery reserves.\n")
             append("• Establish local clean water and triage collection points at designated sector safehouses.\n")
-            append("• Enforce strict air-gap discipline: No WAN transmission, pure mesh propagation.\n")
+            append("• Prefer local mesh propagation; this app does not enforce a WAN block.\n")
         }
 
         return SitrepReport(

@@ -159,7 +159,7 @@ class MainActivity : AppCompatActivity() {
         sessionKeyBufferAddress = memoryLock.allocateLockedMemory(4096)
 
         shredder = LowWearCryptoShredder(this)
-        shredder.recordAuditEntry("SYSTEM_BOOT", "LOCAL_NODE", "SUCCESS", "FIPS 140-3 KAT verified; SQLite PRAGMA secure_delete active")
+        shredder.recordAuditEntry("SYSTEM_BOOT", "LOCAL_NODE", "SUCCESS", "Local known-answer self-tests passed (not FIPS validation); SQLite PRAGMA secure_delete active")
 
         router = TriPoolRouter(shredder, localRecipientTag)
         mediaChunker = MediaChunkingEngine(this, shredder)
@@ -1857,7 +1857,7 @@ class MainActivity : AppCompatActivity() {
                     id = UUID.randomUUID().toString(),
                     groupId = "GROUP_PUBLIC_BROADCAST",
                     senderName = senderId,
-                    content = "Air-Gapped Media: ${manifest.fileName} (${packages.size} chunks)",
+                    content = "Mesh Media: ${manifest.fileName} (${packages.size} chunks)",
                     type = type,
                     fileName = manifest.fileName,
                     fileSize = manifest.fileSize,
