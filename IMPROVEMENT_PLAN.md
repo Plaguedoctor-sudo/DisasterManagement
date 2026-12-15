@@ -434,9 +434,19 @@ installed (`adb install -r`), launched, and exercised through the UI. Results:
   droplet-scanner mode opened without crashes.
 - **Code hardening completed in parallel:** bounded replay cache in `TriPoolRouter`, WGS-84 coordinate
   range validation, exact 74-byte emergency minimum and declared-flag serialization.
+- **Second device pass (after the honesty rewrite):** the latest APK was rebuilt from `8193f89`
+  and reinstalled. Verified on screen: "Local Mesh Media & File Broadcaster"; Tactical AI tab shows
+  "AIR-GAP NOT VERIFIED" with the corrected environment text and "CHECK AIR-GAP STATUS"; Settings
+  shows "LOCAL DATA & AIR-GAP ASSESSMENT", "AIR-GAP NOT VERIFIED (WAN capability present)" and
+  "CHECK WAN CAPABILITY"; encrypted group header reads "ChaCha20-Poly1305 (QR-shared group key)";
+  optical screen reads "Camera-to-Screen Optical QR Transfer" and "GF(2) Gaussian elimination";
+  QR scanner opens with a live CameraX preview; group-create dialog and system file picker open;
+  STOP confirmation terminates the process and relaunch restores MainActivity. No FATAL/ANR/app
+  error lines in logcat.
 - **Honest limits:** this was a UI smoke test by one person on one device. BLE/Wi‑Fi peer discovery,
-  acoustic audio, camera/QR and Keystore behavior were **not** exercised end-to-end; no second device
-  was available. The installed APK is a **debug** build; a release artifact still needs your keystore.
+  acoustic audio, actual QR decode, media chunk transfer and Keystore behavior were **not** exercised
+  end-to-end; no second device was available. The installed APK is a **debug** build; a release
+  artifact still needs your keystore.
 
 After these fixes: `./gradlew testReleaseUnitTest assembleDebug` → **103 tests, 0 failures**.
 
