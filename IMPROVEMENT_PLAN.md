@@ -489,7 +489,10 @@ The handshake is still **not wired into QR pairing**, there are still no deliver
 independent security/clinical review plus two-device field trials cannot be performed here.
 
 After these fixes: `./gradlew clean testReleaseUnitTest assembleDebug assembleDebugAndroidTest` →
-**112 unit tests, 0 failures**; instrumented tests compile.
+**112 unit tests, 0 failures**; instrumented tests compile. The first `connectedAndroidTest` runs
+used the deprecated default runner and the app ANR'd during startup; the runner was changed to
+`androidx.test.runner.AndroidJUnitRunner`, but the device disconnected before a successful
+instrumented run, so that remains unverified.
 
 ---
 

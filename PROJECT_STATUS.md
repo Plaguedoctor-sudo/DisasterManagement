@@ -29,11 +29,14 @@ Also present but **not wired into shipped traffic**: a hybrid peer key-agreement
 Ed25519 identities, transcript-bound X25519 + ML-KEM-768 and HKDF (`PeerKeyAgreement`). Emergency
 beacons now carry an Ed25519 identity signature with a trust anchor; TTL/replay validation is wired
 into production ingress; transport reporting distinguishes "attempted" from "delivered"; an
-instrumented smoke-test skeleton exists under `app/src/androidTest`. Version is `1.3.0-dev`
-(versionCode 4).
+instrumented smoke-test skeleton exists under `app/src/androidTest` and now uses the AndroidX
+test runner. Version is `1.3.0-dev` (versionCode 4).
 
 **Test status:** `./gradlew clean testReleaseUnitTest assembleDebug assembleDebugAndroidTest` →
-**111 unit tests, 0 failures**; instrumented tests compile but were not executed here.
+**112 unit tests, 0 failures**; instrumented tests compile. An earlier run with the deprecated
+default test runner hit an app-startup ANR; after switching to `AndroidJUnitRunner` the device
+disconnected before a final `connectedAndroidTest` run, so instrumented execution remains
+**unverified**.
 
 ---
 
