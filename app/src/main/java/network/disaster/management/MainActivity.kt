@@ -114,7 +114,25 @@ class MainActivity : AppCompatActivity() {
             } else if (!friendPeer.isNullOrEmpty()) {
                 sendFriendRequest(friendPeer)
             } else if (!scannedData.isNullOrEmpty()) {
-                lifecycleScope.launch(Dispatchers.IO) {
+                val pairing = network.disaster.management.security.PairingManager
+                when {
+                    scannedData.startsWith(pairing.PREFIX_ACC) -> {
+                        try {
+                            pairing.finishPairing(this, scannedData)
+                            applyPairedChannelKey()
+                        } catch (e: Exception) {
+                            Toast.makeText(this, "Pairing failed: ${e.message}", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                    scannedData.startsWith(pairing.PREFIX_INIT) -> {
+                        try {
+                            val acceptanceQr = pairing.respondToInitiation(this, scannedData)
+                            showPairingQr(acceptanceQr, "2/2 — show this ACCEPT QR to the initiating device")
+                        } catch (e: Exception) {
+                            Toast.makeText(this, "Pairing failed: ${e.message}", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                    else -> lifecycleScope.launch(Dispatchers.IO) {
                     val imported = shredder.importGroupFromQr(scannedData)
                     withContext(Dispatchers.Main) {
                         if (imported != null) {
@@ -123,6 +141,7 @@ class MainActivity : AppCompatActivity() {
                         } else {
                             Toast.makeText(this@MainActivity, "Scanned: $scannedData", Toast.LENGTH_SHORT).show()
                         }
+                    }
                     }
                 }
             }
@@ -143,6 +162,13 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
+
+        // A QR string handed to the app by another app/test harness is forwarded to the scanner.
+        intent.getStringExtra(QrScannerActivity.EXTRA_QR_TEXT)?.let { qrText ->
+            qrScannerLauncher.launch(
+                Intent(this, QrScannerActivity::class.java).putExtra(QrScannerActivity.EXTRA_QR_TEXT, qrText)
+            )
+        }
 
         // FIPS 140-3 Power-On Cryptographic Known Answer Self-Tests (Blueprint Section 14.A)
         try {
@@ -167,7 +193,9 @@ class MainActivity : AppCompatActivity() {
                 network.disaster.management.routing.TimeConsensusManager.shared.isPacketWithinTtl(created, expiry)
             },
             trustedSigners = {
-                listOf(network.disaster.management.security.DeviceIdentityManager.getOrCreate(this).publicKey)
+                val own = network.disaster.management.security.DeviceIdentityManager.getOrCreate(this).publicKey
+                val paired = network.disaster.management.security.PairingManager.trustedPeerIdentity(this)
+                if (paired != null) listOf(own, paired) else listOf(own)
             }
         )
         mediaChunker = MediaChunkingEngine(this, shredder)
@@ -200,6 +228,11 @@ class MainActivity : AppCompatActivity() {
     override fun onNewIntent(intent: Intent?) {
         super.onNewIntent(intent)
         setIntent(intent)
+        intent?.getStringExtra(QrScannerActivity.EXTRA_QR_TEXT)?.let { qrText ->
+            qrScannerLauncher.launch(
+                Intent(this, QrScannerActivity::class.java).putExtra(QrScannerActivity.EXTRA_QR_TEXT, qrText)
+            )
+        }
         handleFocusIntent(intent)
     }
 
@@ -1910,6 +1943,49 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun applyPairedChannelKey() {
+        val key = network.disaster.management.security.PairingManager.channelKey(this)
+        if (key == null) {
+            Toast.makeText(this, "Pairing produced no channel key", Toast.LENGTH_LONG).show()
+            return
+        }
+        val updated = shredder.updateGroupKey("GROUP_PUBLIC_BROADCAST", key)
+        key.fill(0)
+        Toast.makeText(
+            this,
+            if (updated) "✅ Device paired: shared channel key installed" else "Pairing failed: could not update vault",
+            Toast.LENGTH_LONG
+        ).show()
+        loadBroadcastMessages()
+    }
+
+    private fun showPairingQr(qr: String, message: String) {
+        android.util.Log.d("PairingQR", qr)
+        val imageView = ImageView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(700, 700)
+            adjustViewBounds = true
+            setImageBitmap(network.disaster.management.ui.PairingQrHelper.generate(qr))
+        }
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = android.view.Gravity.CENTER
+            addView(imageView)
+            addView(TextView(this@MainActivity).apply {
+                text = message
+                setPadding(16, 16, 16, 16)
+                textSize = 13f
+            })
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Device Pairing")
+            .setView(container)
+            .setPositiveButton("SCAN PEER QR") { _, _ ->
+                qrScannerLauncher.launch(Intent(this, QrScannerActivity::class.java))
+            }
+            .setNegativeButton("CLOSE", null)
+            .show()
+    }
+
     private fun setupRelaysTab() {
         val swWifiMesh = findViewById<Switch>(R.id.swWifiMesh)
         val btnScanWifiHotspot = findViewById<Button>(R.id.btnScanWifiHotspot)
@@ -1928,6 +2004,15 @@ class MainActivity : AppCompatActivity() {
         btnScanWifiHotspot?.setOnClickListener {
             network.disaster.management.transport.WifiMeshSupervisor.shared?.triggerManualHotspotScan()
             Toast.makeText(this, "Broadcasting beacons & probing hotspot peers...", Toast.LENGTH_SHORT).show()
+        }
+
+        findViewById<Button>(R.id.btnPairQr)?.setOnClickListener {
+            try {
+                val initQr = network.disaster.management.security.PairingManager.beginPairing(this)
+                showPairingQr(initQr, "1/2 — show this QR to the peer, then scan their ACCEPT QR")
+            } catch (e: Exception) {
+                Toast.makeText(this, "Pairing failed: ${e.message}", Toast.LENGTH_LONG).show()
+            }
         }
 
         btnDirectIpConnect?.setOnClickListener {

@@ -25,6 +25,24 @@ class PeerKeyAgreementTest {
     }
 
     @Test
+    fun testQrStringRoundTripDerivesSameKey() {
+        val alice = PeerKeyAgreement.generate()
+        val bob = PeerKeyAgreement.generate()
+        val pending = alice.initiate(ByteArray(16) { 0x33 })
+
+        val initQr = network.disaster.management.security.PairingManager
+            .encodeInitiation(pending.initiation)
+        val parsedInit = network.disaster.management.security.PairingManager.parseInitiation(initQr)
+        val (acceptance, bobKey) = bob.respond(parsedInit)
+
+        val accQr = network.disaster.management.security.PairingManager
+            .encodeAcceptance(acceptance)
+        val parsedAcc = network.disaster.management.security.PairingManager.parseAcceptance(accQr)
+        val aliceKey = alice.finish(pending, parsedAcc, parsedAcc.identityPub)
+        assertArrayEquals(bobKey, aliceKey)
+    }
+
+    @Test
     fun testTamperedTranscriptIsRejected() {
         val alice = PeerKeyAgreement.generate()
         val bob = PeerKeyAgreement.generate()

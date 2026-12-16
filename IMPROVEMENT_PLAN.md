@@ -485,8 +485,10 @@ and the advisor's "100% ... AI" claim. Static guards now prevent their return.
 ML-KEM-768, HKDF, transcript signatures) with happy-path and tamper tests; signature-based SOS
 beacons with a device-identity trust anchor; consensus TTL/replay validation wired in production;
 honest delivery-attempt reporting; an instrumented-test skeleton; and version bump to 1.3.0-dev.
-The handshake is still **not wired into QR pairing**, there are still no delivery ACKs/retries, and
-independent security/clinical review plus two-device field trials cannot be performed here.
+The handshake has since been wired into a QR pairing UI (RELAYS → PAIR DEVICE VIA QR, INIT/ACCEPT
+QR strings, channel-key installation and peer trust registration), but **the two-device pairing trial
+has not yet succeeded**: the USB devices disconnected mid-run. There are still no delivery
+ACKs/retries, and independent security/clinical review remains outstanding.
 
 After these fixes: `./gradlew clean testReleaseUnitTest assembleDebug assembleDebugAndroidTest` →
 **112 unit tests, 0 failures**; instrumented tests compile. The first `connectedAndroidTest` runs

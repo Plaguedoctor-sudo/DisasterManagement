@@ -33,6 +33,7 @@ class QrScannerActivity : AppCompatActivity() {
 
     companion object {
         const val EXTRA_SCANNED_DATA = "SCANNED_QR_DATA"
+        const val EXTRA_QR_TEXT = "QR_TEXT"
         const val EXTRA_GROUP_NAME = "SCANNED_GROUP_NAME"
         const val EXTRA_FRIEND_PEER = "SCANNED_FRIEND_PEER"
     }
@@ -73,6 +74,9 @@ class QrScannerActivity : AppCompatActivity() {
         findViewById<Button>(R.id.btnManualPasteQr).setOnClickListener {
             showManualPasteDialog()
         }
+
+        // Allows a QR string to be handed to the scanner by another app (or a test harness).
+        intent.getStringExtra(EXTRA_QR_TEXT)?.let { handleDecodedQrText(it) }
 
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
             startCamera()
@@ -161,7 +165,44 @@ class QrScannerActivity : AppCompatActivity() {
     private fun handleDecodedQrText(text: String) {
         findViewById<TextView>(R.id.tvScanningStatus)?.text = "✅ QR Code Recognized!"
 
+        val pairing = network.disaster.management.security.PairingManager
         when {
+            text.startsWith(pairing.PREFIX_INIT) -> {
+                try {
+                    val acceptanceQr = pairing.respondToInitiation(this, text)
+                    pairing.channelKey(this)?.let { key ->
+                        shredder.updateGroupKey("GROUP_PUBLIC_BROADCAST", key)
+                        key.fill(0)
+                    }
+                    android.util.Log.d("PairingQR", acceptanceQr)
+                    val imageView = android.widget.ImageView(this).apply {
+                        layoutParams = android.widget.LinearLayout.LayoutParams(700, 700)
+                        setImageBitmap(network.disaster.management.ui.PairingQrHelper.generate(acceptanceQr))
+                    }
+                    androidx.appcompat.app.AlertDialog.Builder(this)
+                        .setTitle("Pairing step 2/2")
+                        .setMessage("Show this ACCEPT QR to the initiating device")
+                        .setView(imageView)
+                        .setPositiveButton("DONE") { _, _ -> finish() }
+                        .show()
+                } catch (e: Exception) {
+                    Toast.makeText(this, "Pairing failed: ${e.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+            text.startsWith(pairing.PREFIX_ACC) -> {
+                try {
+                    pairing.finishPairing(this, text)
+                    pairing.channelKey(this)?.let { key ->
+                        shredder.updateGroupKey("GROUP_PUBLIC_BROADCAST", key)
+                        key.fill(0)
+                    }
+                    Toast.makeText(this, "✅ Device paired — shared channel key installed", Toast.LENGTH_LONG).show()
+                    setResult(Activity.RESULT_OK, Intent().apply { putExtra(EXTRA_SCANNED_DATA, text) })
+                    finish()
+                } catch (e: Exception) {
+                    Toast.makeText(this, "Pairing failed: ${e.message}", Toast.LENGTH_LONG).show()
+                }
+            }
             text.startsWith("DISASTER_GRP:") -> {
                 val imported = shredder.importGroupFromQr(text)
                 if (imported != null) {

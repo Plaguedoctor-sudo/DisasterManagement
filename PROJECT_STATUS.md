@@ -25,12 +25,13 @@ Verified by reading the code and by JVM tests — **not** by device-level functi
 - R8-enabled release builds with external signing secrets; v2/v3 signatures verified locally
   with a temporary test keystore. No APK is shipped in this repository.
 
-Also present but **not wired into shipped traffic**: a hybrid peer key-agreement module with
-Ed25519 identities, transcript-bound X25519 + ML-KEM-768 and HKDF (`PeerKeyAgreement`). Emergency
-beacons now carry an Ed25519 identity signature with a trust anchor; TTL/replay validation is wired
-into production ingress; transport reporting distinguishes "attempted" from "delivered"; an
-instrumented smoke-test skeleton exists under `app/src/androidTest` and now uses the AndroidX
-test runner. Version is `1.3.0-dev` (versionCode 4).
+A hybrid peer key-agreement module with Ed25519 identities, transcript-bound X25519 + ML-KEM-768
+and HKDF (`PeerKeyAgreement`) is now exposed through a QR pairing UI: the derived channel key is
+installed into the public broadcast group and the peer identity is added to the trust anchor.
+**This has not yet passed a two-device field trial.** Emergency beacons carry an Ed25519 identity
+signature; TTL/replay validation is wired into ingress; transport reporting distinguishes
+"attempted" from "delivered"; an instrumented smoke test exists under `app/src/androidTest` with
+the AndroidX runner. Version is `1.3.0-dev` (versionCode 4).
 
 **Test status:** `./gradlew clean testReleaseUnitTest assembleDebug assembleDebugAndroidTest` →
 **112 unit tests, 0 failures**; instrumented tests compile. An earlier run with the deprecated

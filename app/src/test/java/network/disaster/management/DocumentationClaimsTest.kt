@@ -126,6 +126,23 @@ class DocumentationClaimsTest {
     }
 
     @Test
+    fun testQrPairingIsWiredIntoApp() {
+        val layout = source("app/src/main/res/layout/activity_main.xml")
+        assertTrue("Pairing button must exist", layout.contains("@+id/btnPairQr"))
+
+        val main = source("app/src/main/java/network/disaster/management/MainActivity.kt")
+        assertTrue("Pairing must be startable from UI", main.contains("PairingManager.beginPairing"))
+        assertTrue("Pairing result must install a channel key", main.contains("applyPairedChannelKey"))
+        assertTrue("Paired identity must be trusted", main.contains("PairingManager.trustedPeerIdentity"))
+
+        val shredder = source("app/src/main/java/network/disaster/management/storage/LowWearCryptoShredder.kt")
+        assertTrue("Group key must be replaceable after pairing", shredder.contains("fun updateGroupKey"))
+
+        val pairing = source("app/src/main/java/network/disaster/management/security/PairingManager.kt")
+        assertTrue("Pairing must use the tested handshake", pairing.contains("PeerKeyAgreement"))
+    }
+
+    @Test
     fun testProtocolAndVersionClaimsMatchCode() {
         val protocol = source("app/src/main/java/network/disaster/management/crypto/PeerKeyAgreement.kt")
         assertTrue("Protocol must bind the full transcript",

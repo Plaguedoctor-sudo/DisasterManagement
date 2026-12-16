@@ -182,6 +182,13 @@ class LowWearCryptoShredder(private val appContext: Context) : SQLiteOpenHelper(
         return rowId != -1L
     }
 
+    /** Replaces a group key after a successful QR pairing so both devices share it. */
+    fun updateGroupKey(groupId: String, key: ByteArray): Boolean {
+        requireWritable()
+        val cv = ContentValues().apply { put("secret_key", key) }
+        return db.update("groups", cv, "group_id = ?", arrayOf(groupId)) > 0
+    }
+
     fun getAllGroups(): List<CivilGroup> {
         val list = mutableListOf<CivilGroup>()
         val cursor = db.rawQuery("SELECT group_id, name, description, secret_key, is_broadcast, created_epoch FROM groups ORDER BY is_broadcast DESC, name ASC", null)

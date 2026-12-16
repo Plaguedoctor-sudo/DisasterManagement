@@ -69,7 +69,9 @@ class OpticalFountainActivity : AppCompatActivity() {
                 network.disaster.management.routing.TimeConsensusManager.shared.isPacketWithinTtl(created, expiry)
             },
             trustedSigners = {
-                listOf(network.disaster.management.security.DeviceIdentityManager.getOrCreate(this).publicKey)
+                val own = network.disaster.management.security.DeviceIdentityManager.getOrCreate(this).publicKey
+                val paired = network.disaster.management.security.PairingManager.trustedPeerIdentity(this)
+                if (paired != null) listOf(own, paired) else listOf(own)
             }
         )
 

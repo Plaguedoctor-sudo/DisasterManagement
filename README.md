@@ -43,7 +43,10 @@ Verified by reading the code and by JVM unit tests — **not** by running on a d
   and tamper-rejection tests. **They are not wired into shipped traffic.**
 - **A hybrid peer key-agreement protocol** (`PeerKeyAgreement`) exists with Ed25519 device identities,
   ephemeral X25519 + ML-KEM-768, HKDF derivation and full transcript signatures; both peers derive
-  the same key in tests and tampering is rejected. **It is a primitive, not wired into the QR pairing UI.**
+  the same key in tests and tampering is rejected. It is now exposed through a **QR pairing flow**
+  (RELAYS → "PAIR DEVICE VIA QR"): INIT QR → ACCEPT QR → shared channel key installed into the
+  public broadcast group and the peer identity added to the trust anchor. **Two-device verification
+  of this flow is still pending.**
 - **Signature-based SOS beacons** now carry an Ed25519 device-identity signature in addition to the
   group-key HMAC. Receivers accept a beacon only if the signature comes from a trusted identity or the
   HMAC from a paired group key. The identity is software-generated in app-private storage, not Keystore-bound.
@@ -59,9 +62,9 @@ Verified by reading the code and by JVM unit tests — **not** by running on a d
 
 ## What does NOT work / was not true
 
-- **No hybrid post-quantum handshake in traffic.** Envelopes still carry an `ephemeralX25519Pub`
-  field filled with random bytes and an `mlKemCiphertext` field filled with zeros. They are
-  **reserved padding**, not key material. The old claim of "ML-KEM-768 + X25519 + HKDF hybrid
+- **The hybrid handshake is newly wired, not yet field-verified.** Pairing now derives a shared
+  channel key and installs it in the broadcast group. The legacy `ephemeralX25519Pub` and
+  `mlKemCiphertext` fields in Tier‑1 envelopes are still **reserved padding**, not key material. The old claim of "ML-KEM-768 + X25519 + HKDF hybrid
   encryption" described code that only existed in tests.
 - **No 4,096-byte invariant across all transports.** Tier‑1 envelopes are 4,096 bytes; acoustic
   bursts and optical QR droplets are not. `copyOf(4096)` truncates oversized frames and pads
@@ -90,9 +93,9 @@ Verified by reading the code and by JVM unit tests — **not** by running on a d
 
 ## Remaining known gaps
 
-- The ML-KEM/X25519 handshake is not wired into traffic. The protocol module exists, but the
-  QR-pairing UI does not yet exchange identity bundles or acceptances, so shipped traffic still uses
-  per-install group keys.
+- The QR pairing flow has not yet been verified end-to-end on two devices. Until that trial passes,
+  do not assume cross-device messaging works; the previous two-device trial failed before this wiring
+  was added.
 - There are no delivery acknowledgements or retry logic. Failures are reported as "unconfirmed", not
   resolved. Two-device field trials, independent security review and clinical review of the medical
   text have not been performed and cannot be performed from this environment.
