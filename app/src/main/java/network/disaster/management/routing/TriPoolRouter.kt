@@ -105,10 +105,17 @@ class TriPoolRouter(
 
         val verdict = when {
             isEmergency -> {
-                val uniformPayload = if (raw.size < EnvelopeFormat.TIER_S_SIZE) raw.copyOf(EnvelopeFormat.TIER_S_SIZE) else raw
-                stored("POOL_A", uniformPayload, RouteVerdict.ACCEPTED_POOL_A)
+                // Apply PoW verification to emergency traffic (previously bypassed)
+                if (verifyPoW(raw)) {
+                    val uniformPayload = if (raw.size < EnvelopeFormat.TIER_S_SIZE) raw.copyOf(EnvelopeFormat.TIER_S_SIZE) else raw
+                    stored("POOL_A", uniformPayload, RouteVerdict.ACCEPTED_POOL_A)
+                } else RouteVerdict.DROPPED
             }
-            isChunk -> stored("POOL_C", raw, RouteVerdict.ACCEPTED_POOL_C)
+            isChunk -> {
+                // Apply PoW verification to chunk traffic (previously bypassed)
+                if (verifyPoW(raw)) stored("POOL_C", raw, RouteVerdict.ACCEPTED_POOL_C)
+                else RouteVerdict.DROPPED
+            }
             else -> {
                 if (verifyPoW(raw)) stored("POOL_B", raw, RouteVerdict.ACCEPTED_POOL_B)
                 else RouteVerdict.DROPPED

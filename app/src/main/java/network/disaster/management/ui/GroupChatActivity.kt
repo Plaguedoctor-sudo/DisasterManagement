@@ -436,26 +436,45 @@ class GroupChatActivity : AppCompatActivity() {
             )
             val (ciphertext, macTag) = hybridEngine.encryptPayloadTier1(groupKey, nonce, aad, inputBytes)
 
-            val envelope = EnvelopeFormat.Tier1Envelope(
-                hopLimit = hopLimit,
-                creationEpoch = now,
-                ttlExpiry = ttlExpiry,
-                powDifficulty = diff,
-                powNonce = 0,
-                bundleId = bundleId,
-                rollingRecipientTag = localRecipientTag,
-                ephemeralX25519Pub = x25519PubBytes,
-                mlKemCiphertext = kemCiphertext,
-                nonce = nonce,
-                bucketLength = ciphertext.size,
-                encryptedBody = ciphertext,
-                macTag = macTag,
-                flags = flags
-            )
-            val rawSerialized = EnvelopeFormat.serializeTier1(envelope)
-            val solvedNonce = EnvelopeFormat.solvePoW(rawSerialized, envelope.powDifficulty)
-            envelope.powNonce = solvedNonce
-            val finalPacket = EnvelopeFormat.serializeTier1(envelope)
+            val isEmergencyEnvelope = isEmergency
+            val finalPacket: ByteArray
+            if (isEmergencyEnvelope) {
+                // Use EmergencyEnvelope format (proto 0x05) for emergency messages
+                // shortBundleId is first 8 bytes of the full 32-byte bundleId
+                val shortBundleId = bundleId.copyOfRange(0, 8)
+                val emergencyEnv = EnvelopeFormat.EmergencyEnvelope(
+                    hopLimit = hopLimit,
+                    ttlExpirySeconds = ((ttlExpiry - now) / 1000).toInt(),
+                    shortBundleId = shortBundleId,
+                    ephemeralX25519Pub = x25519PubBytes,
+                    nonce = nonce,
+                    ciphertext = ciphertext,
+                    poly1305Tag = macTag,
+                    signature = ByteArray(64).also { secureRandom.nextBytes(it) }
+                )
+                finalPacket = EnvelopeFormat.serializeEmergency(emergencyEnv)
+            } else {
+                val envelope = EnvelopeFormat.Tier1Envelope(
+                    hopLimit = hopLimit,
+                    creationEpoch = now,
+                    ttlExpiry = ttlExpiry,
+                    powDifficulty = diff,
+                    powNonce = 0,
+                    bundleId = bundleId,
+                    rollingRecipientTag = localRecipientTag,
+                    ephemeralX25519Pub = x25519PubBytes,
+                    mlKemCiphertext = kemCiphertext,
+                    nonce = nonce,
+                    bucketLength = ciphertext.size,
+                    encryptedBody = ciphertext,
+                    macTag = macTag,
+                    flags = flags
+                )
+                val rawSerialized = EnvelopeFormat.serializeTier1(envelope)
+                val solvedNonce = EnvelopeFormat.solvePoW(rawSerialized, envelope.powDifficulty)
+                envelope.powNonce = solvedNonce
+                finalPacket = EnvelopeFormat.serializeTier1(envelope)
+            }
             router.processIngressPacket(finalPacket)
             network.disaster.management.transport.ResilientTransportSupervisor.broadcastEverywhere(finalPacket)
         } catch (_: Exception) {}

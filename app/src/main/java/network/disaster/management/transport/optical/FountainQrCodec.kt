@@ -14,10 +14,12 @@ class FountainQrCodec {
 
         fun getDropletBlocks(seed: Int, degree: Int): Set<Int> {
             require(isValidDegree(degree)) { "Invalid fountain degree: $degree" }
+            // Clamp degree to SOURCE_BLOCKS to prevent infinite loop on malformed input
+            val clampedDegree = degree.coerceAtMost(SOURCE_BLOCKS)
             val prng = Random(seed.toLong())
             sampleSoliton(prng) // Advance state identical to generator
             val set = mutableSetOf<Int>()
-            while (set.size < degree) set.add(prng.nextInt(SOURCE_BLOCKS))
+            while (set.size < clampedDegree) set.add(prng.nextInt(SOURCE_BLOCKS))
             return set
         }
 
